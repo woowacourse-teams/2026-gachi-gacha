@@ -89,9 +89,11 @@ jobs:
   followup:
     # Review re-requested -> reply in the Slack thread with how each review comment was handled.
     # Several reviewers fire several events; the summarized_sha state makes extra runs no-ops.
+    # Opt-in: runs only when the repository variable PR_NOTI_FOLLOWUP is exactly 'true'.
     if: >-
       vars.TARGET_BASE_BRANCH != ''
       && github.event.pull_request.base.ref == vars.TARGET_BASE_BRANCH
+      && vars.PR_NOTI_FOLLOWUP == 'true'
       && github.event.action == 'review_requested'
     runs-on: ubuntu-latest
     permissions:
