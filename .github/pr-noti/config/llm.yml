@@ -13,13 +13,20 @@ resummary_change_percent: 30
 # matches no tier gets the lowest priority. Inside a tier, files with more changed lines
 # come first, ties are broken by path.
 diff_priority_tiers:
+  # This repository (backend-dev PRs): Java source first, then Flyway migrations, then runtime
+  # and deploy config, tests, CI, everything else. docker-compose.yml and buildspec-cd.yml live
+  # under backend/, so both the root and the nested form are listed.
   - name: source
-    paths: ["tools/*", "src/*", "app/*", "lib/*", "backend/*", "frontend/*"]
-    exclude: ["test/*", "tests/*", "*/test/*", "*/tests/*"]
-  - name: config
-    paths: ["config/*", ".github/*"]
+    paths: ["backend/src/main/java/*"]
+  - name: migration
+    paths: ["backend/src/main/resources/db/*"]
+  - name: runtime_config
+    paths: ["backend/src/main/resources/*", "backend/build.gradle", "backend/deploy/*",
+            "docker-compose.yml", "*/docker-compose.yml", "buildspec-cd.yml", "*/buildspec-cd.yml"]
   - name: test
-    paths: ["test/*", "tests/*", "*/test/*", "*/tests/*"]
+    paths: ["backend/src/test/*"]
+  - name: ci
+    paths: [".github/*"]
   - name: docs_other
     paths: ["*"]
 
@@ -32,19 +39,36 @@ ai_review:
   reason_chars: 200
   evidence_chars: 120
 
-# Per-repo path filters (optional). Both default to an empty list, which keeps the built-in
-# behaviour exactly. Patterns are fnmatch globs on the repo path, like diff_priority_tiers:
-# `*` also matches `/` (so `*.generated.*` matches at any depth), and matching is case-sensitive.
-# A value that is not a list of non-empty strings is ignored with a warning.
-#
-# diff_exclude_extra_globs: paths never sent to the LLM, in addition to the built-in list
-# (lockfiles, images, binaries, snapshots, minified and generated files). They count toward
-# the "excluded N of M file(s)" log line; their paths are never logged.
-#   example: ["*/migrations/*", "*.sql", "legacy/*", "*.csv"]
-diff_exclude_extra_globs: []
+# diff_exclude_extra_globs: paths never sent to the LLM, on top of the built-in list (lockfiles,
+# images, binaries, snapshots, minified and generated files). fnmatch globs on the full repo
+# path, `*` also matches `/`, case-sensitive. Both the root and the nested form are listed.
+# Needs a pr-noti tools version that reads this key; older versions ignore it silently.
+diff_exclude_extra_globs:
+  - "build/*"
+  - "*/build/*"
+  - "gradle/wrapper/*"
+  - "*/gradle/wrapper/*"
+  - ".idea/*"
+  - "*/.idea/*"
+  - ".env*"
+  - "*/.env*"
+  - "*application-*.yml"
+  - "*application-*.yaml"
+  - "*application-*.properties"
+  - "*.pem"
+  - "*.key"
+  - "*.p12"
+  - "*.pfx"
+  - "secrets/*"
+  - "*/secrets/*"
 
-# skip_exempt_globs: paths that must NOT be treated as docs/config when deciding to skip
-# "docs/config only" PRs. Use it for config that is really behaviour (runtime settings), so a
-# PR that only changes it is still summarized and reviewed.
-#   example: ["*application*.yml", "*application*.yaml", "src/main/resources/*"]
-skip_exempt_globs: []
+# skip_exempt_globs: paths that must NOT count as docs/config when deciding to skip
+# "docs/config only" PRs, so a PR that only changes runtime settings is still reviewed.
+# docker-compose.yml and buildspec-cd.yml live under backend/, hence both forms.
+skip_exempt_globs:
+  - "backend/src/main/resources/*"
+  - "backend/deploy/*"
+  - "docker-compose.yml"
+  - "*/docker-compose.yml"
+  - "buildspec-cd.yml"
+  - "*/buildspec-cd.yml"
