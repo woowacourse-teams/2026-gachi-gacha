@@ -1,0 +1,148 @@
+name: pr-noti
+
+# PILOT. One workflow file for every PR event feature; each feature is its own job.
+# Logic lives in .github/pr-noti/tools/*.py - keep this file thin.
+on:
+  pull_request:
+    types: [opened, ready_for_review, synchronize, review_requested]
+
+# Baseline for every job; each job below lists what it needs explicitly.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # The Python code, config/ and review_rules/ live here, not at the repository root.
+    working-directory: .github/pr-noti
+
+# Every job below only runs for PRs whose base branch equals the repository variable
+# TARGET_BASE_BRANCH; when the variable is empty or unset every job is skipped.
+
+# Runs for the same PR are queued, never cancelled mid-run.
+concurrency:
+  group: pr-noti-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  summary:
+    # New (or newly ready) non-draft PR -> post the summary and open the Slack thread.
+    # Also runs on synchronize: if the `opened` run was replaced while queued (GitHub keeps
+    # only one pending run per concurrency group), the first push still creates the thread.
+    # Once a thread exists tools.pr_summary exits immediately, so extra runs are no-ops.
+    # It runs in parallel with `commits`; this was checked in the pr-noti sandbox repo.
+    if: >-
+      vars.TARGET_BASE_BRANCH != ''
+      && github.event.pull_request.base.ref == vars.TARGET_BASE_BRANCH
+      && (github.event.action == 'opened' || github.event.action == 'ready_for_review'
+      || github.event.action == 'synchronize')
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/pr-noti/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Post PR summary
+        run: python -m tools.pr_summary --repo "$REPO" --pr "$PR_NUMBER"
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+
+  commits:
+    # New commits pushed to a non-draft PR -> reply in the Slack thread (no LLM).
+    if: >-
+      vars.TARGET_BASE_BRANCH != ''
+      && github.event.pull_request.base.ref == vars.TARGET_BASE_BRANCH
+      && github.event.action == 'synchronize'
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/pr-noti/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Post new commits
+        run: python -m tools.pr_commits --repo "$REPO" --pr "$PR_NUMBER"
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+
+  followup:
+    # Review re-requested -> reply in the Slack thread with how each review comment was handled.
+    # Several reviewers fire several events; the summarized_sha state makes extra runs no-ops.
+    # Opt-in: runs only when the repository variable PR_NOTI_FOLLOWUP is exactly 'true'.
+    if: >-
+      vars.TARGET_BASE_BRANCH != ''
+      && github.event.pull_request.base.ref == vars.TARGET_BASE_BRANCH
+      && vars.PR_NOTI_FOLLOWUP == 'true'
+      && github.event.action == 'review_requested'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/pr-noti/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Post review follow-up
+        run: python -m tools.review_followup --repo "$REPO" --pr "$PR_NUMBER"
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+
+  ai-review:
+    # New (or newly ready) non-draft PR -> up to 3 P1 review comments (event=COMMENT only).
+    # tools.ai_review skips by itself: skip-ai label, non-member author, already reviewed.
+    # Needs pull-requests: write to create the review.
+    if: >-
+      vars.TARGET_BASE_BRANCH != ''
+      && github.event.pull_request.base.ref == vars.TARGET_BASE_BRANCH
+      && (github.event.action == 'opened' || github.event.action == 'ready_for_review')
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/pr-noti/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Post AI review
+        run: python -m tools.ai_review --repo "$REPO" --pr "$PR_NUMBER"
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
