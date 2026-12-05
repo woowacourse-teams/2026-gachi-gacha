@@ -35,11 +35,11 @@ public class NaverIdTokenValidator {
                 .build();
     }
 
-    public NaverIdTokenClaims validate(final String idToken) {
-        return validate(idToken, null);
+    public NaverIdTokenClaims validate(final String idToken, final String expectedNonce) {
+        return validate(idToken, expectedNonce, naverOauthConfig.clientId());
     }
 
-    public NaverIdTokenClaims validate(final String idToken, final String expectedNonce) {
+    public NaverIdTokenClaims validateMobile(final String idToken, final String expectedNonce) {
         String audience = expectedNonce != null && naverOauthConfig.mobileClientId() != null
                 && !naverOauthConfig.mobileClientId().isBlank()
                 ? naverOauthConfig.mobileClientId() : naverOauthConfig.clientId();
