@@ -3,7 +3,7 @@ package com.gachi.gacha.server.member.infra.naver.jwt;
 import com.auth0.jwk.Jwk;
 import com.auth0.jwk.JwkException;
 import com.auth0.jwk.JwkProvider;
-import com.auth0.jwk.UrlJwkProvider;
+import com.auth0.jwk.JwkProviderBuilder;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
@@ -15,6 +15,7 @@ import com.gachi.gacha.server.member.infra.naver.exception.UnAuthorizationNaverT
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -29,7 +30,9 @@ public class NaverIdTokenValidator {
 
     public NaverIdTokenValidator(final NaverOauthConfig naverOauthConfig) throws MalformedURLException {
         this.naverOauthConfig = naverOauthConfig;
-        this.jwkProvider = new UrlJwkProvider(new URL(ISSUER + "/oauth2/jwks"));
+        this.jwkProvider = new JwkProviderBuilder(new URL(ISSUER + "/oauth2/jwks"))
+                .cached(5, Duration.ofHours(10))
+                .build();
     }
 
     public NaverIdTokenClaims validate(final String idToken) {
