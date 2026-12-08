@@ -11,6 +11,7 @@ import com.gachi.gacha.server.trade.domain.TradeStatus;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -70,9 +71,15 @@ public class TradeRecommendationNotificationService {
         int capped = eligibleCandidates.size() - selectedCandidates.size();
         int skipped = candidates.size() - selectedCandidates.size();
 
+        List<Long> selectedIds = selectedCandidates.stream()
+                .map(TradeFavoriteCandidate::memberId)
+                .toList();
+        Set<Long> blockedIds = memberBlockService.findBlockedCandidateIds(
+                trade.getMember().getId(), selectedIds);
+
         for (TradeFavoriteCandidate candidate : selectedCandidates) {
             Long receiverId = candidate.memberId();
-            if (memberBlockService.isBlockedBetween(receiverId, trade.getMember().getId())) {
+            if (blockedIds.contains(receiverId)) {
                 skipped++;
                 continue;
             }

@@ -20,6 +20,7 @@ import com.gachi.gacha.server.trade.domain.TradeStatus;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -192,7 +193,8 @@ class TradeRecommendationNotificationServiceTest {
     @DisplayName("차단 관계인 후보는 알림을 저장하지 않는다")
     void notifyInterestedMembers_blocked() {
         givenCandidates(RECEIVER_ID, 0.15);
-        given(memberBlockService.isBlockedBetween(RECEIVER_ID, AUTHOR_ID)).willReturn(true);
+        given(memberBlockService.findBlockedCandidateIds(AUTHOR_ID, List.of(RECEIVER_ID)))
+                .willReturn(Set.of(RECEIVER_ID));
 
         service.notifyInterestedMembers(TRADE_ID);
 
@@ -207,7 +209,7 @@ class TradeRecommendationNotificationServiceTest {
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(memberBlockService, never()).isBlockedBetween(any(), any());
+        verify(memberBlockService).findBlockedCandidateIds(AUTHOR_ID, List.of());
         verify(notificationService, never()).createTradeRecommendationNotification(any(), any(), any());
     }
 
@@ -226,7 +228,7 @@ class TradeRecommendationNotificationServiceTest {
         verify(notificationService).createTradeRecommendationNotification(OTHER_RECEIVER_ID, TRADE_ID, trade.getTitle());
         verify(notificationService, never()).createTradeRecommendationNotification(
                 THIRD_RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(memberBlockService, never()).isBlockedBetween(THIRD_RECEIVER_ID, AUTHOR_ID);
+        verify(memberBlockService).findBlockedCandidateIds(AUTHOR_ID, List.of(RECEIVER_ID, OTHER_RECEIVER_ID));
     }
 
     @Test
