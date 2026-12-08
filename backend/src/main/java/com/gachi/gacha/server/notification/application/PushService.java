@@ -2,7 +2,10 @@ package com.gachi.gacha.server.notification.application;
 
 import com.gachi.gacha.server.notification.domain.PushToken;
 import com.gachi.gacha.server.notification.domain.PushTokenJpaRepository;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,11 +23,26 @@ public class PushService {
     private final PushTokenService pushTokenService;
     private final PushSender pushSender;
 
+    public Map<Long, List<String>> loadTokensByMember(Collection<Long> memberIds) {
+        if (memberIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return pushTokenJpaRepository.findAllByMemberIdIn(memberIds).stream()
+                .collect(Collectors.groupingBy(
+                        PushToken::getMemberId,
+                        Collectors.mapping(PushToken::getToken, Collectors.toList())));
+    }
+
     public void sendTo(final Long memberId, final PushMessage message) {
         List<String> tokens = pushTokenJpaRepository.findAllByMemberId(memberId)
                 .stream()
                 .map(PushToken::getToken)
                 .toList();
+        sendToTokens(memberId, message, tokens);
+    }
+
+    public void sendToTokens(Long memberId, PushMessage message, List<String> tokens) {
         if (tokens.isEmpty()) {
             log.debug("푸시 생략: 등록된 토큰 없음. memberId = {}", memberId);
             return;
