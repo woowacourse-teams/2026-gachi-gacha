@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
@@ -11,6 +12,7 @@ import com.gachi.gacha.server.notification.domain.NotificationType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -74,5 +76,26 @@ class DailyPushLimiterTest {
         var capturedInstant = captor.getValue().atZone(ZoneId.systemDefault()).toInstant();
         var expectedInstant = LocalDate.now(KST).atStartOfDay(KST).toInstant();
         assertThat(capturedInstant).isEqualTo(expectedInstant);
+    }
+
+    @Test
+    @DisplayName("일괄 한도 확인에서 3번째 알림은 허용하고 4번째는 제외한다")
+    void findAllowedReceiverIds_appliesDailyLimitPerReceiver() {
+        Long otherMemberId = 2L;
+        List<Long> receiverIds = List.of(MEMBER_ID, otherMemberId);
+        var thirdNotification = mock(NotificationJpaRepository.ReceiverNotificationCount.class);
+        var fourthNotification = mock(NotificationJpaRepository.ReceiverNotificationCount.class);
+        given(thirdNotification.getReceiverId()).willReturn(MEMBER_ID);
+        given(thirdNotification.getNotificationCount()).willReturn(3L);
+        given(fourthNotification.getReceiverId()).willReturn(otherMemberId);
+        given(fourthNotification.getNotificationCount()).willReturn(4L);
+        given(notificationJpaRepository.countDailyByReceiverIds(
+                eq(receiverIds), eq(TYPE), any(LocalDateTime.class)))
+                .willReturn(List.of(thirdNotification, fourthNotification));
+
+        assertThat(limiter.findAllowedReceiverIds(receiverIds, TYPE)).containsExactly(MEMBER_ID);
+
+        verify(notificationJpaRepository).countDailyByReceiverIds(
+                eq(receiverIds), eq(TYPE), any(LocalDateTime.class));
     }
 }

@@ -3,16 +3,37 @@ package com.gachi.gacha.server.notification.domain;
 import com.gachi.gacha.server.common.exception.ErrorCode;
 import com.gachi.gacha.server.notification.domain.exception.NotificationNotFoundException;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public interface NotificationJpaRepository extends JpaRepository<Notification, Long> {
+
+    interface ReceiverNotificationCount {
+        Long getReceiverId();
+        Long getNotificationCount();
+    }
+
+    @Query("""
+        SELECT n.receiverId AS receiverId, COUNT(n) AS notificationCount
+        FROM Notification n
+        WHERE n.receiverId IN :receiverIds
+          AND n.type = :type
+          AND n.createdAt >= :startOfToday
+        GROUP BY n.receiverId
+        """)
+    List<ReceiverNotificationCount> countDailyByReceiverIds(
+            @Param("receiverIds") Collection<Long> receiverIds,
+            @Param("type") NotificationType type,
+            @Param("startOfToday") LocalDateTime startOfToday
+    );
 
     List<Notification> findByReceiverIdOrderByIdDesc(final Long receiverId, final Pageable pageable);
 
