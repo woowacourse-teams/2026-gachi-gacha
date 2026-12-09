@@ -146,3 +146,32 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
+
+  protected:
+    # A non-draft PR deletes, modifies or renames a file under protected_path_globs
+    # (config/llm.yml) -> one PR comment line per file (no LLM, no Slack). Runs on every push
+    # too, so a file changed after the PR was opened is caught; each file is reported once.
+    if: >-
+      vars.TARGET_BASE_BRANCH != ''
+      && github.event.pull_request.base.ref == vars.TARGET_BASE_BRANCH
+      && (github.event.action == 'opened' || github.event.action == 'ready_for_review'
+      || github.event.action == 'synchronize')
+      && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: .github/pr-noti/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Check protected paths
+        run: python -m tools.protected_paths --repo "$REPO" --pr "$PR_NUMBER"
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
