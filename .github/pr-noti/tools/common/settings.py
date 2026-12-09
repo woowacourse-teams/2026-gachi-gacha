@@ -120,3 +120,27 @@ def diff_filter_globs(path=None):
                   file=sys.stderr)
             result[name] = []
     return result
+
+
+def protected_path_globs(path=None):
+    """Paths whose existing files must not change, from config/llm.yml (`protected_path_globs`).
+
+    fnmatch globs on the repo path, like the other path settings. A missing key is an empty
+    list (the check is off). A value that is not a list of non-empty strings, or an unreadable
+    file, also gives an empty list, with a warning.
+    """
+    path = Path(path) if path else CONFIG_PATH
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        print("[settings] cannot read {}; the protected path check is off".format(path.name),
+              file=sys.stderr)
+        return []
+    value = data.get("protected_path_globs") if isinstance(data, dict) else None
+    if value is None:
+        return []
+    if not _string_list(value):
+        print("[settings] protected_path_globs must be a list of non-empty strings; ignoring it",
+              file=sys.stderr)
+        return []
+    return list(value)
