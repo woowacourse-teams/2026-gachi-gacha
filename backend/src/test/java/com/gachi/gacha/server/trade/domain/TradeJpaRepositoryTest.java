@@ -7,6 +7,7 @@ import com.gachi.gacha.server.chat.domain.ChatRoomJpaRepository;
 import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
 import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,5 +52,40 @@ class TradeJpaRepositoryTest {
                 .setParameter("id", trade.getId())
                 .getSingleResult();
         assertThat(isDeleted).isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("증분 동기화는 수정 시각이 오래된 글도 최근에 삭제됐다면 포함한다")
+    void findsRecentlyModifiedAndRecentlyDeletedTrades() {
+        LocalDateTime since = LocalDateTime.now().minusHours(1).withNano(0);
+        LocalDateTime beforeSince = since.minusSeconds(1);
+        Member owner = memberJpaRepository.save(Member.builder().nickname("sync-owner").build());
+        Trade modified = tradeJpaRepository.save(Trade.builder().member(owner).title("수정된 교환글").build());
+        Trade deleted = tradeJpaRepository.save(Trade.builder().member(owner).title("최근 삭제된 교환글").build());
+        Trade oldTrade = tradeJpaRepository.save(Trade.builder().member(owner).title("변경 없는 교환글").build());
+        Trade oldDeleted = tradeJpaRepository.save(Trade.builder().member(owner).title("오래전에 삭제된 교환글").build());
+        tradeJpaRepository.delete(deleted);
+        tradeJpaRepository.delete(oldDeleted);
+        entityManager.flush();
+
+        entityManager.createNativeQuery("UPDATE trade SET updated_at = :since WHERE id = :id")
+                .setParameter("since", since)
+                .setParameter("id", modified.getId())
+                .executeUpdate();
+        entityManager.createNativeQuery("UPDATE trade SET updated_at = :beforeSince WHERE id IN (:deletedId, :oldId)")
+                .setParameter("beforeSince", beforeSince)
+                .setParameter("deletedId", deleted.getId())
+                .setParameter("oldId", oldTrade.getId())
+                .executeUpdate();
+        entityManager.createNativeQuery("UPDATE trade SET deleted_at = :beforeSince WHERE id = :id")
+                .setParameter("beforeSince", beforeSince)
+                .setParameter("id", oldDeleted.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        assertThat(tradeJpaRepository.findIdsModifiedAfter(since))
+                .containsSubsequence(modified.getId(), deleted.getId())
+                .doesNotContain(oldTrade.getId(), oldDeleted.getId());
+        assertThat(tradeJpaRepository.findById(deleted.getId())).isEmpty();
     }
 }
