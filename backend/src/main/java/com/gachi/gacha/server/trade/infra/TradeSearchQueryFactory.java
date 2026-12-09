@@ -26,7 +26,7 @@ public class TradeSearchQueryFactory {
     private static final int FUZZY_PREFIX_LENGTH = 1;
     private static final int FUZZY_MAX_EXPANSIONS = 20;
 
-    public Query searchRecent(final TradeSearchCondition condition) {
+    public Query withoutKeyword(final TradeSearchCondition condition) {
         return withCategoryFilter(condition, Query.of(q -> q.matchAll(m -> m)));
     }
 
