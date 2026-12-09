@@ -1,0 +1,81 @@
+# Cost controls for the LLM-backed tools.
+#
+# resummary_change_percent: once a PR thread has a good summary, the summary is rebuilt
+# only when the changed-line count (additions + deletions) differs from the count at the
+# last summary by at least this many percent. A thread with no summary yet (fallback) is
+# always retried. 0 means "re-summarize on every new head".
+resummary_change_percent: 30
+
+# diff_priority_tiers: which files get the diff budget first when a PR is too big to send in
+# full. Tiers are listed from highest to lowest priority; a file belongs to the first tier
+# whose `paths` match and whose `exclude` does not. Patterns are fnmatch globs on the repo
+# path, where `*` also matches `/` (so `tools/*` covers everything under tools/). A file that
+# matches no tier gets the lowest priority. Inside a tier, files with more changed lines
+# come first, ties are broken by path.
+diff_priority_tiers:
+  # This repository (backend-dev PRs): Java source first, then Flyway migrations, then runtime
+  # and deploy config, tests, CI, everything else. docker-compose.yml and buildspec-cd.yml live
+  # under backend/, so both the root and the nested form are listed.
+  - name: source
+    paths: ["backend/src/main/java/*"]
+  - name: migration
+    paths: ["backend/src/main/resources/db/*"]
+  - name: runtime_config
+    paths: ["backend/src/main/resources/*", "backend/build.gradle", "backend/deploy/*",
+            "docker-compose.yml", "*/docker-compose.yml", "buildspec-cd.yml", "*/buildspec-cd.yml"]
+  - name: test
+    paths: ["backend/src/test/*"]
+  - name: ci
+    paths: [".github/*"]
+  - name: docs_other
+    paths: ["*"]
+
+# ai_review: how much the model may write. The same numbers are told to the model in the
+# prompt and used as the cap on posted comments. (Text longer than the limits is also cut
+# by the safety net in tools/ai_review.py: title 120, reason 800, evidence 400 characters.)
+ai_review:
+  max_findings: 3
+  title_chars: 60
+  reason_chars: 200
+  evidence_chars: 120
+
+# diff_exclude_extra_globs: paths never sent to the LLM, on top of the built-in list (lockfiles,
+# images, binaries, snapshots, minified and generated files). fnmatch globs on the full repo
+# path, `*` also matches `/`, case-sensitive. Both the root and the nested form are listed.
+# Needs a pr-noti tools version that reads this key; older versions ignore it silently.
+diff_exclude_extra_globs:
+  - "build/*"
+  - "*/build/*"
+  - "gradle/wrapper/*"
+  - "*/gradle/wrapper/*"
+  - ".idea/*"
+  - "*/.idea/*"
+  - ".env*"
+  - "*/.env*"
+  - "*application-*.yml"
+  - "*application-*.yaml"
+  - "*application-*.properties"
+  - "*.pem"
+  - "*.key"
+  - "*.p12"
+  - "*.pfx"
+  - "secrets/*"
+  - "*/secrets/*"
+
+# skip_exempt_globs: paths that must NOT count as docs/config when deciding to skip
+# "docs/config only" PRs, so a PR that only changes runtime settings is still reviewed.
+# docker-compose.yml and buildspec-cd.yml live under backend/, hence both forms.
+skip_exempt_globs:
+  - "backend/src/main/resources/*"
+  - "backend/deploy/*"
+  - "docker-compose.yml"
+  - "*/docker-compose.yml"
+  - "buildspec-cd.yml"
+  - "*/buildspec-cd.yml"
+
+# protected_path_globs: existing files here must never change. A PR that deletes, modifies or
+# renames one gets one comment line per file (tools/protected_paths.py, no LLM). Flyway checks
+# the checksum of applied migrations at startup, so an edited or deleted V*.sql breaks the next
+# deploy; adding a new V*.sql is fine. This replaces the former P1 rule 4 in review_rules/p1.md.
+protected_path_globs:
+  - "backend/src/main/resources/db/migration/V*.sql"
