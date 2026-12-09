@@ -25,7 +25,9 @@ from tools.common import github, settings
 from tools.common.github import GitHubError
 
 MARKER = "<!-- gh-noti:protected"
-_MARKER_RE = re.compile(r"<!-- gh-noti:protected ([0-9a-f,]*) -->")
+# Only the marker that ends the body counts: the listed paths come from the PR and could
+# carry marker-like text, but this tool always writes its own marker last.
+_MARKER_RE = re.compile(r"<!-- gh-noti:protected ([0-9a-f,]*) -->\s*\Z")
 HEADER = "🔒 보호 경로 변경 확인 필요"
 FOOTER = ("기존 파일을 수정하거나 삭제하면 안 되는 경로입니다(config/llm.yml의 protected_path_globs). "
           "의도한 변경인지 확인해 주세요.")
@@ -71,7 +73,8 @@ def reported_keys(comments):
             print("[protected_paths] ignoring a marked comment from an untrusted author",
                   file=sys.stderr)
             continue
-        for match in _MARKER_RE.finditer(body):
+        match = _MARKER_RE.search(body)
+        if match:
             keys.update(k for k in match.group(1).split(",") if k)
     return keys
 
