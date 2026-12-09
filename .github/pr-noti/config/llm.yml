@@ -72,3 +72,10 @@ skip_exempt_globs:
   - "*/docker-compose.yml"
   - "buildspec-cd.yml"
   - "*/buildspec-cd.yml"
+
+# protected_path_globs: existing files here must never change. A PR that deletes, modifies or
+# renames one gets one comment line per file (tools/protected_paths.py, no LLM). Flyway checks
+# the checksum of applied migrations at startup, so an edited or deleted V*.sql breaks the next
+# deploy; adding a new V*.sql is fine. This replaces the former P1 rule 4 in review_rules/p1.md.
+protected_path_globs:
+  - "backend/src/main/resources/db/migration/V*.sql"
