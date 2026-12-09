@@ -7,11 +7,14 @@ import com.gachi.gacha.server.chat.application.dto.ChatRoomInfo;
 import com.gachi.gacha.server.chat.domain.ChatRoomJpaRepository;
 import com.gachi.gacha.server.chat.domain.ChatRoomMemberJpaRepository;
 import com.gachi.gacha.server.chat.domain.exception.ChatPartnerWithdrawnException;
+import com.gachi.gacha.server.chat.domain.exception.ChatRoomAccessDeniedException;
+import com.gachi.gacha.server.common.exception.ErrorCode;
 import com.gachi.gacha.server.member.application.MemberBlockService;
 import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
 import com.gachi.gacha.server.member.domain.exception.BlockedChatNotAllowedException;
 import com.gachi.gacha.server.trade.domain.Trade;
+import com.gachi.gacha.server.trade.domain.TradeImage;
 import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
@@ -317,6 +320,39 @@ class ChatRoomServiceTest {
     @Nested
     @DisplayName("채팅방 실시간 갱신 정보 조회")
     class FindRoomUpdate {
+
+        @Test
+        @DisplayName("방에 참여하지 않은 회원의 갱신 정보 조회를 거부한다")
+        void findRoomUpdate_nonParticipant() {
+            Long roomId = createRoom(requester, owner);
+
+            assertThatThrownBy(() -> chatRoomService.findRoomUpdate(otherOwner.getId(), roomId))
+                    .isInstanceOfSatisfying(ChatRoomAccessDeniedException.class,
+                            exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.CHAT_ROOM_ACCESS_DENIED));
+        }
+
+        @Test
+        @DisplayName("해당 게시글의 이미지 중 ID가 가장 작은 이미지를 썸네일로 반환한다")
+        void findRoomUpdate_firstTradeImage() {
+            Trade otherTrade = saveTrade(otherOwner);
+            entityManager.persist(TradeImage.builder().trade(otherTrade).imageUrl("other.jpg").build());
+            Trade trade = saveTrade(owner);
+            entityManager.persist(TradeImage.builder().trade(trade).imageUrl("z-first.jpg").build());
+            entityManager.persist(TradeImage.builder().trade(trade).imageUrl("a-second.jpg").build());
+            Long roomId = chatRoomService.createRoom(requester.getId(), trade.getId()).roomId();
+
+            assertThat(chatRoomService.findRoomUpdate(requester.getId(), roomId))
+                    .hasValueSatisfying(update -> assertThat(update.room().trade().thumbnailUrl()).isEqualTo("z-first.jpg"));
+        }
+
+        @Test
+        @DisplayName("게시글에 이미지가 없으면 썸네일이 null인 갱신 정보를 반환한다")
+        void findRoomUpdate_noTradeImage() {
+            Long roomId = createRoom(requester, owner);
+
+            assertThat(chatRoomService.findRoomUpdate(requester.getId(), roomId))
+                    .hasValueSatisfying(update -> assertThat(update.room().trade().thumbnailUrl()).isNull());
+        }
 
         @Test
         @DisplayName("차단 관계인 상대와의 채팅방이면 갱신 정보를 반환하지 않는다")
