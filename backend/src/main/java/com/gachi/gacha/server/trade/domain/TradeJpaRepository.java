@@ -62,6 +62,13 @@ public interface TradeJpaRepository extends JpaRepository<Trade, Long>, JpaSpeci
     @Query("select t.id from Trade t where t.id > :lastId order by t.id")
     List<Long> findIdsAfter(@Param("lastId") final Long lastId, final Pageable pageable);
 
-    @Query("select t.id from Trade t where t.updatedAt >= :since order by t.id")
+    // 증분 동기화에서 삭제된 글도 찾을 수 있도록 엔티티의 @SQLRestriction을 우회한다.
+    @Query(value = """
+            SELECT id
+            FROM trade
+            WHERE (is_deleted = false AND updated_at >= :since)
+                OR (is_deleted = true AND deleted_at >= :since)
+            ORDER BY id
+            """, nativeQuery = true)
     List<Long> findIdsModifiedAfter(@Param("since") final LocalDateTime since);
 }
