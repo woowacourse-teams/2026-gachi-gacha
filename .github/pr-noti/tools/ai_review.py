@@ -383,10 +383,24 @@ def skip_reason(pr):
         return "skip_label", "the PR has the `{}` label".format(SKIP_LABEL)
     if usage.is_bot_author(pr):
         return "bot_author", "the PR was opened by a bot"
-    if pr.get("author_association") not in MEMBER_ASSOCIATIONS:
+    if pr.get("author_association") not in MEMBER_ASSOCIATIONS and not from_same_repo(pr):
         return "non_member", "the PR author is not a repository member ({})".format(
             pr.get("author_association"))
     return None
+
+
+def from_same_repo(pr):
+    """True when the PR branch lives in the base repository itself (not a fork).
+
+    Only people with write access can push a branch there. This matters because an
+    organization member whose membership is private shows up as CONTRIBUTOR to the
+    Actions token, so author_association alone would skip the whole team.
+    """
+    head_repo = (pr.get("head") or {}).get("repo") or {}
+    base_repo = (pr.get("base") or {}).get("repo") or {}
+    head_id, base_id = head_repo.get("id"), base_repo.get("id")
+    return (isinstance(head_id, int) and not isinstance(head_id, bool)
+            and head_id == base_id)
 
 
 def run(repo, pr_number, dry_run=False, force=False):
