@@ -141,9 +141,6 @@ public class ChatRoomService {
             chatRoomMemberJpaRepository.findOtherMemberIncludingDeleted(roomId, memberId)
                     .orElseThrow(() -> new ChatMemberNotFoundException(ErrorCode.CHAT_MEMBER_NOT_FOUND));
         }
-        if (projection.getTradeId() == null) {
-            throw new TradeNotFoundException(ErrorCode.TRADE_NOT_FOUND);
-        }
         if (Boolean.TRUE.equals(projection.getBlocked())) {
             return Optional.empty();
         }
