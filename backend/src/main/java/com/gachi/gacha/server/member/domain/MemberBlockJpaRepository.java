@@ -16,6 +16,14 @@ public interface MemberBlockJpaRepository extends JpaRepository<MemberBlock, Lon
     List<MemberBlock> findAllByBlockerIdOrderByCreatedAtDesc(Long blockerId);
 
     @Query("""
+            SELECT memberBlock.blockedId
+            FROM MemberBlock memberBlock
+            WHERE memberBlock.blockerId = :blockerId
+            ORDER BY memberBlock.blockedId
+            """)
+    List<Long> findBlockedMemberIds(Long blockerId);
+
+    @Query("""
             SELECT CASE WHEN COUNT(memberBlock) > 0 THEN true ELSE false END
             FROM MemberBlock memberBlock
             WHERE (memberBlock.blockerId = :firstMemberId AND memberBlock.blockedId = :secondMemberId)
