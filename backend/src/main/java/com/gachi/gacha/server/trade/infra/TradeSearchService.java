@@ -5,6 +5,7 @@ import com.gachi.gacha.server.common.infra.elastic.ElasticSearchExecutor;
 import com.gachi.gacha.server.common.infra.elastic.SearchTarget;
 import com.gachi.gacha.server.common.infra.elastic.SearchWindow;
 import com.gachi.gacha.server.common.infra.elastic.dto.SearchResult;
+import com.gachi.gacha.server.member.application.MemberBlockService;
 import com.gachi.gacha.server.trade.infra.dto.TradeDocument;
 import com.gachi.gacha.server.trade.infra.dto.TradeSearchCondition;
 import java.io.IOException;
@@ -22,6 +23,7 @@ public class TradeSearchService {
 
     private final ElasticSearchExecutor executor;
     private final TradeSearchQueryFactory queryFactory;
+    private final MemberBlockService memberBlockService;
 
     @Value("${elasticsearch.index.trade}")
     private String index;
@@ -29,10 +31,13 @@ public class TradeSearchService {
     public SearchResult<TradeDocument> search(final TradeSearchCondition condition) throws IOException {
         final SearchWindow window = SearchWindow.withNextPageProbe(condition.page(), condition.size());
         final SearchTarget target = new SearchTarget(index, "tradeId", "trade");
+        final List<Long> blockedMemberIds = (condition.viewerId() == null)
+                ? List.of()
+                : memberBlockService.findBlockedMemberIds(condition.viewerId());
         final List<Hit<TradeDocument>> hits = StringUtils.hasText(condition.keyword())
-                ? executor.searchExactThenExpanded(target, queryFactory.exact(condition),
-                        queryFactory.expanded(condition), window, TradeDocument.class)
-                : executor.search(target, queryFactory.withoutKeyword(condition), window,
+                ? executor.searchExactThenExpanded(target, queryFactory.exact(condition, blockedMemberIds),
+                        queryFactory.expanded(condition, blockedMemberIds), window, TradeDocument.class)
+                : executor.search(target, queryFactory.withoutKeyword(condition, blockedMemberIds), window,
                         STATS_NO_KEYWORD, TradeDocument.class);
         return toSearchResult(condition, hits);
     }

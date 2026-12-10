@@ -210,7 +210,7 @@ public class TradeController {
 
     @Operation(
             summary = "교환 게시글 검색 (로그인은 선택)",
-            description = "로그인하면 내가 찜한 게시글에 favorite=true 가 표시된다."
+            description = "로그인하면 내가 차단한 회원의 게시글을 제외하고, 찜한 게시글에 favorite=true를 표시한다."
     )
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @GetMapping("/search")
@@ -225,7 +225,7 @@ public class TradeController {
             @RequestParam(defaultValue = "20") final int size)
             throws IOException {
         SearchResult<TradeDocument> result = tradeSearchService.search(
-                new TradeSearchCondition(keyword, categoryIds, status, null, page, Math.min(size, 50)));
+                new TradeSearchCondition(keyword, categoryIds, status, memberId, page, Math.min(size, 50)));
         List<Long> ids = result.content().stream()
                 .map(TradeDocument::tradeId)
                 .toList();

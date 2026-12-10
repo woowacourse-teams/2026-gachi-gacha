@@ -17,6 +17,7 @@ public class TradeSearchQueryFactory {
     private static final String CATEGORY_IDS = "categoryIds";
     private static final String STATUS = "status";
     private static final String DELETED = "deleted";
+    private static final String MEMBER_ID = "memberId";
     private static final String KOREAN_ANALYZER = "korean";
 
     private static final String[] TITLE_AND_CATEGORIES = {TITLE + "^3", CATEGORIES};
@@ -28,18 +29,18 @@ public class TradeSearchQueryFactory {
     private static final int FUZZY_PREFIX_LENGTH = 1;
     private static final int FUZZY_MAX_EXPANSIONS = 20;
 
-    public Query withoutKeyword(final TradeSearchCondition condition) {
-        return withFilters(condition, Query.of(q -> q.matchAll(m -> m)));
+    public Query withoutKeyword(final TradeSearchCondition condition, final List<Long> blockedMemberIds) {
+        return withFilters(condition, blockedMemberIds, Query.of(q -> q.matchAll(m -> m)));
     }
 
     /** 동의어 확장 없이 제목이나 카테고리에서 모든 검색 토큰이 일치하는 글. */
-    public Query exact(final TradeSearchCondition condition) {
-        return withFilters(condition, exactMatch(condition.keyword()));
+    public Query exact(final TradeSearchCondition condition, final List<Long> blockedMemberIds) {
+        return withFilters(condition, blockedMemberIds, exactMatch(condition.keyword()));
     }
 
     /** exact 결과를 제외한, 퍼지/ngram/설명까지 확장한 매치. */
-    public Query expanded(final TradeSearchCondition condition) {
-        return withFilters(condition, expandedMatch(condition.keyword()));
+    public Query expanded(final TradeSearchCondition condition, final List<Long> blockedMemberIds) {
+        return withFilters(condition, blockedMemberIds, expandedMatch(condition.keyword()));
     }
 
     private Query exactMatch(final String keyword) {
@@ -103,13 +104,20 @@ public class TradeSearchQueryFactory {
                 .boost(DESCRIPTION_BOOST)));
     }
 
-    private Query withFilters(final TradeSearchCondition condition, final Query query) {
+    private Query withFilters(final TradeSearchCondition condition, final List<Long> blockedMemberIds,
+                              final Query query) {
         final List<Long> categoryIds = condition.categoryIds();
         final boolean hasCategoryFilter = categoryIds != null && !categoryIds.isEmpty();
         final boolean hasStatusFilter = condition.status() != null;
 
         return Query.of(q -> q.bool(b -> {
             b.must(query).mustNot(n -> n.term(t -> t.field(DELETED).value(true)));
+            if (!blockedMemberIds.isEmpty()) {
+                b.mustNot(n -> n.terms(t -> t.field(MEMBER_ID)
+                        .terms(tf -> tf.value(blockedMemberIds.stream()
+                                .map(id -> FieldValue.of(id.longValue()))
+                                .toList()))));
+            }
             if (hasCategoryFilter) {
                 b.filter(f -> f.terms(t -> t
                         .field(CATEGORY_IDS)
