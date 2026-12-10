@@ -15,6 +15,7 @@ public class TradeSearchQueryFactory {
     private static final String CATEGORIES = "categories";
     private static final String DESCRIPTION = "description";
     private static final String CATEGORY_IDS = "categoryIds";
+    private static final String STATUS = "status";
     private static final String KOREAN_ANALYZER = "korean";
 
     private static final String[] TITLE_AND_CATEGORIES = {TITLE + "^3", CATEGORIES};
@@ -27,17 +28,17 @@ public class TradeSearchQueryFactory {
     private static final int FUZZY_MAX_EXPANSIONS = 20;
 
     public Query withoutKeyword(final TradeSearchCondition condition) {
-        return withCategoryFilter(condition, Query.of(q -> q.matchAll(m -> m)));
+        return withFilters(condition, Query.of(q -> q.matchAll(m -> m)));
     }
 
     /** 키워드가 제목/카테고리에 그대로 들어 있는 글 (퍼지, ngram, 설명 제외). */
     public Query exact(final TradeSearchCondition condition) {
-        return withCategoryFilter(condition, exactMatch(condition.keyword()));
+        return withFilters(condition, exactMatch(condition.keyword()));
     }
 
     /** exact 결과를 제외한, 퍼지/ngram/설명까지 확장한 매치. */
     public Query expanded(final TradeSearchCondition condition) {
-        return withCategoryFilter(condition, expandedMatch(condition.keyword()));
+        return withFilters(condition, expandedMatch(condition.keyword()));
     }
 
     private Query exactMatch(final String keyword) {
@@ -100,15 +101,29 @@ public class TradeSearchQueryFactory {
                 .boost(DESCRIPTION_BOOST)));
     }
 
-    private Query withCategoryFilter(final TradeSearchCondition condition, final Query query) {
+    private Query withFilters(final TradeSearchCondition condition, final Query query) {
         final List<Long> categoryIds = condition.categoryIds();
-        if (categoryIds == null || categoryIds.isEmpty()) {
+        final boolean hasCategoryFilter = categoryIds != null && !categoryIds.isEmpty();
+        final boolean hasStatusFilter = condition.status() != null;
+
+        if (!hasCategoryFilter && !hasStatusFilter) {
             return query;
         }
-        return Query.of(q -> q.bool(b -> b
-                .must(query)
-                .filter(f -> f.terms(t -> t
+
+        return Query.of(q -> q.bool(b -> {
+            b.must(query);
+            if (hasCategoryFilter) {
+                b.filter(f -> f.terms(t -> t
                         .field(CATEGORY_IDS)
-                        .terms(tf -> tf.value(categoryIds.stream().map(FieldValue::of).toList()))))));
+                        .terms(tf -> tf.value(categoryIds.stream().map(FieldValue::of).toList()))));
+            }
+
+            if (hasStatusFilter) {
+                b.filter(f -> f.term(t -> t
+                        .field(STATUS)
+                        .value(condition.status().name())));
+            }
+            return b;
+        }));
     }
 }
