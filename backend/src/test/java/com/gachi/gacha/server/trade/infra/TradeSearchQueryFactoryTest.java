@@ -2,6 +2,7 @@ package com.gachi.gacha.server.trade.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import co.elastic.clients.elasticsearch._types.query_dsl.Operator;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import com.gachi.gacha.server.trade.domain.TradeStatus;
 import com.gachi.gacha.server.trade.infra.dto.TradeSearchCondition;
@@ -53,6 +54,22 @@ class TradeSearchQueryFactoryTest {
         assertThat(searches).allSatisfy(search ->
                 assertThat(search.apply(categoryOnly).bool().filter())
                         .singleElement().satisfies(this::assertCategoryFilter));
+    }
+
+    @Test
+    @DisplayName("거래 정확 매칭은 동의어 없이 검색하고 확장 매칭은 정확 매칭 결과를 제외한다")
+    void usesTheKoreanAnalyzerOnlyForTheExactMultiMatch() {
+        final TradeSearchCondition condition = condition(null, null);
+        final Query exact = factory.exact(condition);
+        final Query expanded = factory.expanded(condition);
+
+        assertThat(exact.bool().should().getFirst().multiMatch()).satisfies(query -> {
+            assertThat(query.analyzer()).isEqualTo("korean");
+            assertThat(query.operator()).isEqualTo(Operator.And);
+        });
+        assertThat(expanded.bool().should().getFirst().multiMatch().analyzer()).isNull();
+        assertThat(expanded.bool().mustNot()).singleElement().satisfies(query ->
+                assertThat(query.toString()).isEqualTo(exact.toString()));
     }
 
     private void assertCategoryFilter(final Query filter) {

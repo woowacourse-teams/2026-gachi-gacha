@@ -16,6 +16,7 @@ class GachaSearchQueryFactory {
     private static final List<String> EXACT_FIELDS = List.of("name^3", "categoryNames^2");
     private static final List<String> EXPANDED_FIELDS = List.of("name^3", "categoryNames^2", "caption");
     private static final List<String> INFERENCE_FIELDS = List.of("name^3", CATEGORY_NAMES);
+    private static final String KOREAN_ANALYZER = "korean";
     private static final String INFERENCE_MIN_SHOULD_MATCH = "60%";
     private static final double DEFAULT_DISTANCE_KM = 3.0;
 
@@ -61,6 +62,7 @@ class GachaSearchQueryFactory {
                 .should(s -> s.multiMatch(m -> m
                         .query(keyword)
                         .fields(EXACT_FIELDS)
+                        .analyzer(KOREAN_ANALYZER)
                         .operator(Operator.And)))
                 .should(categoryNameMatch(keyword, Operator.And))
                 .minimumShouldMatch("1")));
@@ -70,7 +72,7 @@ class GachaSearchQueryFactory {
         return Query.of(q -> q.match(m -> m
                 .query(keyword)
                 .field(CATEGORY_NAMES)
-                .analyzer("korean")
+                .analyzer(KOREAN_ANALYZER)
                 .operator(operator)
                 .boost(0.5f)));
     }

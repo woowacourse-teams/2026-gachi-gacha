@@ -31,7 +31,7 @@ public class TradeSearchQueryFactory {
         return withFilters(condition, Query.of(q -> q.matchAll(m -> m)));
     }
 
-    /** 키워드가 제목/카테고리에 그대로 들어 있는 글 (퍼지, ngram, 설명 제외). */
+    /** 동의어 확장 없이 제목이나 카테고리에서 모든 검색 토큰이 일치하는 글. */
     public Query exact(final TradeSearchCondition condition) {
         return withFilters(condition, exactMatch(condition.keyword()));
     }
@@ -43,7 +43,7 @@ public class TradeSearchQueryFactory {
 
     private Query exactMatch(final String keyword) {
         return Query.of(q -> q.bool(b -> b
-                .should(titleAndCategories(keyword, Operator.And))
+                .should(exactTitleAndCategories(keyword))
                 .should(categoryWithKoreanAnalyzer(keyword, Operator.And))
                 .minimumShouldMatch("1")));
     }
@@ -58,11 +58,12 @@ public class TradeSearchQueryFactory {
                 .mustNot(exactMatch(keyword))));
     }
 
-    private Query titleAndCategories(final String keyword, final Operator operator) {
+    private Query exactTitleAndCategories(final String keyword) {
         return Query.of(q -> q.multiMatch(m -> m
                 .query(keyword)
                 .fields(List.of(TITLE_AND_CATEGORIES))
-                .operator(operator)
+                .analyzer(KOREAN_ANALYZER)
+                .operator(Operator.And)
                 .boost(TITLE_CATEGORIES_BOOST)));
     }
 
