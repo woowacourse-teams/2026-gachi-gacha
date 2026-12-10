@@ -81,8 +81,10 @@ public class GachaController {
             @Parameter(description = "위도") @RequestParam(required = false) final Double latitude,
             @Parameter(description = "경도") @RequestParam(required = false) final Double longitude,
             @Parameter(description = "검색 반경") @RequestParam(required = false) final Double distanceKm,
-            @Parameter(description = "페이지") @RequestParam(defaultValue = "0") final int page,
-            @Parameter(description = "한 페이지당 크기") @RequestParam(defaultValue = "20") final int size) throws IOException {
+            @Parameter(description = "0부터 시작하는 페이지 번호. 검색 결과는 최대 10,000건까지 조회할 수 있다.")
+            @RequestParam(defaultValue = "0") final int page,
+            @Parameter(description = "페이지 크기. 1 이상이며, 50을 초과하면 50을 적용한다.")
+            @RequestParam(defaultValue = "20") final int size) throws IOException {
         return gachaSearchService.search(new GachaSearchCondition(keyword, categoryIds, latitude, longitude, distanceKm, page, Math.min(size, 50)));
     }
 }

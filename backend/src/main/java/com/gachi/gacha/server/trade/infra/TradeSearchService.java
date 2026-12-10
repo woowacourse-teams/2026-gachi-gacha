@@ -44,7 +44,7 @@ public class TradeSearchService {
         final List<TradeDocument> documents = searchHits.stream().map(Hit::source).toList();
         final boolean hasNext = documents.size() > condition.size();
         final List<TradeDocument> content = hasNext ? documents.subList(0, condition.size()) : documents;
-        return new SearchResult<>(content, condition.page(), content.size(), hasNext);
+        return new SearchResult<>(content, condition.page(), condition.size(), hasNext);
     }
 
 }

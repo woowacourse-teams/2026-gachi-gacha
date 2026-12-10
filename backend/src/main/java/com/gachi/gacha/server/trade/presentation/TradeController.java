@@ -219,8 +219,10 @@ public class TradeController {
             @Parameter(description = "검색어") @RequestParam(required = false) final String keyword,
             @Parameter(description = "카테고리 아이디") @RequestParam(required = false) final List<Long> categoryIds,
             @Parameter(description = "거래 상태") @RequestParam(required = false) final TradeStatus status,
-            @Parameter(description = "페이지") @RequestParam(defaultValue = "0") final int page,
-            @Parameter(description = "한 페이지당 게시글 수") @RequestParam(defaultValue = "20") final int size)
+            @Parameter(description = "0부터 시작하는 페이지 번호. 검색 결과는 최대 10,000건까지 조회할 수 있다.")
+            @RequestParam(defaultValue = "0") final int page,
+            @Parameter(description = "페이지 크기. 1 이상이며, 50을 초과하면 50을 적용한다.")
+            @RequestParam(defaultValue = "20") final int size)
             throws IOException {
         SearchResult<TradeDocument> result = tradeSearchService.search(
                 new TradeSearchCondition(keyword, categoryIds, status, null, page, Math.min(size, 50)));
