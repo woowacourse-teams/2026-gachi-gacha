@@ -8,6 +8,7 @@ import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +30,35 @@ class TradeJpaRepositoryTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Test
+    @DisplayName("신규 거래의 버전은 1이며 수정과 소프트 삭제가 버전을 차례대로 올린다")
+    void advancesTheSearchRevisionOnUpdateAndDelete() {
+        Member owner = memberJpaRepository.save(Member.builder().nickname("revision-owner").build());
+        Trade trade = tradeJpaRepository.save(Trade.builder().member(owner).title("가챠 교환").build());
+        long id = trade.getId();
+        entityManager.flush();
+        entityManager.clear();
+        Trade current = tradeJpaRepository.findById(id).orElseThrow();
+        assertThat(current.getSearchRevision()).isEqualTo(1L);
+
+        LocalDateTime updatedAt = current.getUpdatedAt().plusMinutes(1);
+        tradeJpaRepository.incrementSearchRevision(id, updatedAt);
+        entityManager.clear();
+        current = tradeJpaRepository.findById(id).orElseThrow();
+        assertThat(current.getSearchRevision()).isEqualTo(2L);
+        assertThat(current.getUpdatedAt()).isEqualTo(updatedAt);
+
+        tradeJpaRepository.delete(current);
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(tradeJpaRepository.findById(id)).isEmpty();
+        assertThat(tradeJpaRepository.findDeletedSearchRevisions(List.of(id)))
+                .singleElement().satisfies(deleted -> {
+                    assertThat(deleted.getId()).isEqualTo(id);
+                    assertThat(deleted.getSearchRevision()).isEqualTo(3L);
+                });
+    }
 
     @Test
     @DisplayName("채팅방이 있는 게시글도 삭제할 수 있고, 행은 남긴 채 조회에서만 제외한다")

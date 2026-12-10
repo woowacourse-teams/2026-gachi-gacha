@@ -33,7 +33,11 @@ import org.hibernate.annotations.SQLRestriction;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@SQLDelete(sql = "UPDATE trade SET is_deleted = true, deleted_at = NOW() WHERE id = ?")
+@SQLDelete(sql = """
+        UPDATE trade
+        SET is_deleted = true, deleted_at = NOW(), search_revision = search_revision + 1
+        WHERE id = ? AND is_deleted = false
+        """)
 @SQLRestriction("is_deleted = false")
 public class Trade extends BaseTimeEntity {
 
@@ -88,6 +92,9 @@ public class Trade extends BaseTimeEntity {
     private boolean isDeleted = false;
 
     private LocalDateTime deletedAt;
+
+    @Column(nullable = false, insertable = false, updatable = false)
+    private long searchRevision;
 
     @Builder
     private Trade(

@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -61,6 +62,26 @@ public interface TradeJpaRepository extends JpaRepository<Trade, Long>, JpaSpeci
 
     @Query("select t.id from Trade t where t.id > :lastId order by t.id")
     List<Long> findIdsAfter(@Param("lastId") final Long lastId, final Pageable pageable);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE trade
+            SET search_revision = search_revision + 1, updated_at = GREATEST(updated_at, :updatedAt)
+            WHERE id = :id AND is_deleted = false
+            """, nativeQuery = true)
+    void incrementSearchRevision(@Param("id") final Long id, @Param("updatedAt") final LocalDateTime updatedAt);
+
+    @Query(value = """
+            SELECT id, search_revision AS "searchRevision"
+            FROM trade WHERE is_deleted = true AND id IN (:ids)
+            """, nativeQuery = true)
+    List<DeletedSearchRevision> findDeletedSearchRevisions(@Param("ids") final List<Long> ids);
+
+    interface DeletedSearchRevision {
+        long getId();
+
+        long getSearchRevision();
+    }
 
     // 증분 동기화에서 삭제된 글도 찾을 수 있도록 엔티티의 @SQLRestriction을 우회한다.
     @Query(value = """
