@@ -25,8 +25,9 @@ class TradeSearchQueryFactoryTest {
 
         assertThat(searches).allSatisfy(search -> {
             var query = search.apply(filtered).bool();
+            var searchWithoutStatus = search.apply(unfiltered).bool().must().getFirst();
             assertThat(query.must()).singleElement().satisfies(match ->
-                    assertThat(match.toString()).isEqualTo(search.apply(unfiltered).toString()));
+                    assertThat(match.toString()).isEqualTo(searchWithoutStatus.toString()));
             assertThat(query.filter()).singleElement().satisfies(filter ->
                     assertStatusFilter(filter, TradeStatus.AVAILABLE));
         });
@@ -47,7 +48,7 @@ class TradeSearchQueryFactoryTest {
     }
 
     @Test
-    @DisplayName("거래 상태를 생략하면 카테고리 필터만 적용한다")
+    @DisplayName("거래 상태를 생략하면 상태 필터를 적용하지 않는다")
     void leavesStatusUnrestrictedWhenItIsOmitted() {
         final TradeSearchCondition categoryOnly = condition(List.of(1L, 2L), null);
 
@@ -57,11 +58,23 @@ class TradeSearchQueryFactoryTest {
     }
 
     @Test
+    @DisplayName("모든 거래 검색에서 삭제 표시가 있는 문서를 제외한다")
+    void excludesDeletedDocumentsFromAllSearches() {
+        final TradeSearchCondition condition = condition(null, null);
+
+        assertThat(searches).allSatisfy(search ->
+                assertThat(search.apply(condition).bool().mustNot()).singleElement().satisfies(query -> {
+                    assertThat(query.term().field()).isEqualTo("deleted");
+                    assertThat(query.term().value().booleanValue()).isTrue();
+                }));
+    }
+
+    @Test
     @DisplayName("거래 정확 매칭은 동의어 없이 검색하고 확장 매칭은 정확 매칭 결과를 제외한다")
     void usesTheKoreanAnalyzerOnlyForTheExactMultiMatch() {
         final TradeSearchCondition condition = condition(null, null);
-        final Query exact = factory.exact(condition);
-        final Query expanded = factory.expanded(condition);
+        final Query exact = factory.exact(condition).bool().must().getFirst();
+        final Query expanded = factory.expanded(condition).bool().must().getFirst();
 
         assertThat(exact.bool().should().getFirst().multiMatch()).satisfies(query -> {
             assertThat(query.analyzer()).isEqualTo("korean");

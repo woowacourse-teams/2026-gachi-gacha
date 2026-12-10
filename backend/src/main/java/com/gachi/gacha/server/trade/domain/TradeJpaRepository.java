@@ -7,9 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -57,9 +55,6 @@ public interface TradeJpaRepository extends JpaRepository<Trade, Long>, JpaSpeci
             "WHERE t.id IN :ids")
     List<Trade> findByIdsWithCategories(@Param("ids") final List<Long> ids);
 
-    @Query("SELECT t.id FROM Trade t")
-    Slice<Long> findTradeIds(PageRequest id);
-
     @Query("select t.id from Trade t where t.id > :lastId order by t.id")
     List<Long> findIdsAfter(@Param("lastId") final Long lastId, final Pageable pageable);
 
@@ -70,6 +65,11 @@ public interface TradeJpaRepository extends JpaRepository<Trade, Long>, JpaSpeci
             WHERE id = :id AND is_deleted = false
             """, nativeQuery = true)
     void incrementSearchRevision(@Param("id") final Long id, @Param("updatedAt") final LocalDateTime updatedAt);
+
+    @Query(value = """
+            SELECT id FROM trade WHERE id > :lastId ORDER BY id LIMIT :limit
+            """, nativeQuery = true)
+    List<Long> findIdsAfterIncludingDeleted(@Param("lastId") final long lastId, @Param("limit") final int limit);
 
     @Query(value = """
             SELECT id, search_revision AS "searchRevision"

@@ -16,6 +16,7 @@ public class TradeSearchQueryFactory {
     private static final String DESCRIPTION = "description";
     private static final String CATEGORY_IDS = "categoryIds";
     private static final String STATUS = "status";
+    private static final String DELETED = "deleted";
     private static final String KOREAN_ANALYZER = "korean";
 
     private static final String[] TITLE_AND_CATEGORIES = {TITLE + "^3", CATEGORIES};
@@ -107,12 +108,8 @@ public class TradeSearchQueryFactory {
         final boolean hasCategoryFilter = categoryIds != null && !categoryIds.isEmpty();
         final boolean hasStatusFilter = condition.status() != null;
 
-        if (!hasCategoryFilter && !hasStatusFilter) {
-            return query;
-        }
-
         return Query.of(q -> q.bool(b -> {
-            b.must(query);
+            b.must(query).mustNot(n -> n.term(t -> t.field(DELETED).value(true)));
             if (hasCategoryFilter) {
                 b.filter(f -> f.terms(t -> t
                         .field(CATEGORY_IDS)
