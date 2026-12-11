@@ -7,6 +7,7 @@ import com.gachi.gacha.server.gacha.domain.exception.GachaNotFoundException;
 import com.gachi.gacha.server.store.application.dto.StoreDetailResult;
 import com.gachi.gacha.server.store.application.dto.StoreListResult;
 import com.gachi.gacha.server.store.application.dto.StoreNearbyResult;
+import com.gachi.gacha.server.store.application.dto.StoreSummaryInfo;
 import com.gachi.gacha.server.store.domain.Store;
 import com.gachi.gacha.server.store.domain.StoreDetail;
 import com.gachi.gacha.server.store.domain.StoreDetailJpaRepository;
@@ -22,7 +23,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -179,5 +179,12 @@ public class StoreService {
                 .toList();
 
         return StoreNearbyResult.of(latitude, longitude, radius, storeInfos);
+    }
+
+    public List<StoreSummaryInfo> findStoresByIds(List<Long> storeIds) {
+        return storeJpaRepository.findAllById(storeIds)
+                .stream()
+                .map(StoreSummaryInfo::from)
+                .toList();
     }
 }
