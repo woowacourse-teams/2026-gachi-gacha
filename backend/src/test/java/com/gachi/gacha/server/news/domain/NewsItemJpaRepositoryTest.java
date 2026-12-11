@@ -21,6 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Limit;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -171,6 +172,23 @@ class NewsItemJpaRepositoryTest {
     }
 
     @Test
+    @DisplayName("새 소식 확인은 목록과 같은 노출 조건으로 하나만 읽고, 기준 시각보다 늦게 공개된 소식만 센다")
+    void findsVisibleIdsWithLimit() {
+        NewsItem older = save(TOPIC, "먼저 공개", TODAY.plusDays(1), null, NOW.minusHours(2));
+        NewsItem newer = save(TOPIC, "나중 공개", TODAY.plusDays(1), null, NOW.minusHours(1));
+        save(TOPIC, "공개 예정", TODAY.plusDays(1), null, NOW.plusMinutes(1));
+        save(TOPIC, "오래전에 끝남", null, HIDE_BEFORE.minusDays(1), NOW.minusMinutes(1));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(itemRepository.findVisibleIds(TOPIC, NOW, HIDE_BEFORE, HIDE_BEFORE.atStartOfDay(), Limit.of(1)))
+                .hasSize(1).isSubsetOf(older.getId(), newer.getId());
+        assertThat(publishedAfter(older.getPublishedAt())).containsExactly(newer.getId());
+        assertThat(publishedAfter(newer.getPublishedAt())).isEmpty();
+        assertThat(itemRepository.findVisibleIds("OTHER_TOPIC", NOW, HIDE_BEFORE, HIDE_BEFORE.atStartOfDay(), Limit.of(1))).isEmpty();
+    }
+
+    @Test
     @DisplayName("한 회차에서 공개한 소식만 후보와 함께 읽는다")
     void findsItemsOfBatch() {
         NewsItem inBatch = save(TOPIC, "이 회차 소식", null, null, NOW.minusDays(1));
@@ -223,6 +241,10 @@ class NewsItemJpaRepositoryTest {
         if (on) {
             topic.subscribe(NOW);
         }
+    }
+
+    private List<Long> publishedAfter(final LocalDateTime after) {
+        return itemRepository.findVisibleIdsPublishedAfter(TOPIC, NOW, HIDE_BEFORE, HIDE_BEFORE.atStartOfDay(), after, Limit.of(10));
     }
 
     private List<NewsItem> visible(final String topic) {

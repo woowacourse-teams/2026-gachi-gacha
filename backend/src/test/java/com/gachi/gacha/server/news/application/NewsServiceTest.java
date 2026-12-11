@@ -4,6 +4,7 @@ import static com.gachi.gacha.server.news.domain.NewsFixtures.news;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -165,29 +166,32 @@ class NewsServiceTest {
     class HasNew {
 
         @Test
-        @DisplayName("탭을 본 적이 없으면 보이는 소식이 있을 때만 새 소식이 있다")
+        @DisplayName("탭을 본 적이 없으면 보이는 소식이 하나라도 있는지만 DB 에서 하나만 읽어 확인한다")
         void neverViewed() {
+            given(itemRepository.findVisibleIds(eq(TOPIC), eq(NOW), any(), any(), argThat(limit -> limit.max() == 1)))
+                    .willReturn(List.of())
+                    .willReturn(List.of(1L));
+
             assertThat(service.hasNew(MEMBER_ID, TOPIC)).isFalse();
-
-            visible.add(item(1, "소식", null, null, at(11, 10, 9)));
-
             assertThat(service.hasNew(MEMBER_ID, TOPIC)).isTrue();
+            then(itemRepository).should(never()).findVisible(any(), any(), any(), any());
+            then(itemRepository).should(never()).findVisibleIdsPublishedAfter(any(), any(), any(), any(), any(), any());
         }
 
         @Test
-        @DisplayName("마지막으로 탭을 본 뒤에 공개된 소식이 있으면 새 소식이 있고, 그렇지 않으면 없다")
+        @DisplayName("탭을 봤으면 마지막으로 본 시각 이후에 공개된 소식을 DB 에서 하나만 읽어 확인한다")
         void comparesWithLastViewedAt() {
-            visible.add(item(1, "소식", null, null, at(11, 10, 9)));
             given(memberTopicRepository.findByMemberIdAndTopic(MEMBER_ID, TOPIC))
                     .willReturn(Optional.of(viewedAt(at(11, 10, 8))))
-                    .willReturn(Optional.of(viewedAt(at(11, 10, 9))))
-                    .willReturn(Optional.of(viewedAt(at(11, 11, 0))))
-                    .willReturn(Optional.of(NewsMemberTopic.of(MEMBER_ID, TOPIC)));
+                    .willReturn(Optional.of(viewedAt(at(11, 11, 0))));
+            given(itemRepository.findVisibleIdsPublishedAfter(eq(TOPIC), eq(NOW), any(), any(), eq(at(11, 10, 8)),
+                    argThat(limit -> limit.max() == 1))).willReturn(List.of(1L));
+            given(itemRepository.findVisibleIdsPublishedAfter(eq(TOPIC), eq(NOW), any(), any(), eq(at(11, 11, 0)),
+                    argThat(limit -> limit.max() == 1))).willReturn(List.of());
 
             assertThat(service.hasNew(MEMBER_ID, TOPIC)).isTrue();
             assertThat(service.hasNew(MEMBER_ID, TOPIC)).isFalse();
-            assertThat(service.hasNew(MEMBER_ID, TOPIC)).isFalse();
-            assertThat(service.hasNew(MEMBER_ID, TOPIC)).isTrue();
+            then(itemRepository).should(never()).findVisible(any(), any(), any(), any());
         }
 
         @Test

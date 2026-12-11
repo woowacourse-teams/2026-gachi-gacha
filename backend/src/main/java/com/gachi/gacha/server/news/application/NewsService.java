@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -80,8 +81,13 @@ public class NewsService {
         LocalDateTime lastViewedAt = memberTopicRepository.findByMemberIdAndTopic(memberId, topic)
                 .map(NewsMemberTopic::getLastViewedAt)
                 .orElse(null);
-        return findVisible(topic).stream()
-                .anyMatch(item -> lastViewedAt == null || item.getPublishedAt().isAfter(lastViewedAt));
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate hideBefore = hideBefore();
+        if (lastViewedAt == null) {
+            return !itemRepository.findVisibleIds(topic, now, hideBefore, hideBefore.atStartOfDay(), Limit.of(1)).isEmpty();
+        }
+        return !itemRepository.findVisibleIdsPublishedAfter(topic, now, hideBefore, hideBefore.atStartOfDay(), lastViewedAt, Limit.of(1))
+                .isEmpty();
     }
 
     @Transactional
@@ -119,8 +125,15 @@ public class NewsService {
     }
 
     private List<NewsItem> findVisible(final String topic) {
-        LocalDate hideBefore = todayKst().minusDays(properties.hideEndedAfterDays());
+        LocalDate hideBefore = hideBefore();
         return itemRepository.findVisible(topic, LocalDateTime.now(clock), hideBefore, hideBefore.atStartOfDay());
+    }
+
+    /**
+     * 이 날짜보다 일찍 끝난 소식은 목록에서 숨긴다.
+     */
+    private LocalDate hideBefore() {
+        return todayKst().minusDays(properties.hideEndedAfterDays());
     }
 
     private void requireTopic(final String topic) {
