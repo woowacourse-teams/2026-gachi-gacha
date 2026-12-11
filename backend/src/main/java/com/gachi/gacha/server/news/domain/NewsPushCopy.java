@@ -1,7 +1,6 @@
 package com.gachi.gacha.server.news.domain;
 
 import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -17,9 +16,6 @@ import java.util.List;
 public final class NewsPushCopy {
 
     private static final int MAX_TITLE_LENGTH = 60;
-    private static final Comparator<NewsCandidate> EARLIEST_START_FIRST = Comparator
-            .comparing(NewsCandidate::getStartDate, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(NewsCandidate::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
     private NewsPushCopy() {
     }
@@ -31,7 +27,7 @@ public final class NewsPushCopy {
         if (items.isEmpty()) {
             throw new IllegalArgumentException("푸시에 담을 소식이 없다");
         }
-        List<NewsCandidate> sorted = items.stream().sorted(EARLIEST_START_FIRST).toList();
+        List<NewsCandidate> sorted = items.stream().sorted(NewsPushTargets.EARLIEST_START_FIRST).toList();
         NewsCandidate lead = sorted.getFirst();
         String date = dateText(lead, todayKst);
         StringBuilder body = new StringBuilder("[").append(lead.getKind().getLabel());

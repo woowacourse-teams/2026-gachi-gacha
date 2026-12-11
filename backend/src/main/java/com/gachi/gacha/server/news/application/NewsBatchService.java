@@ -16,6 +16,7 @@ import com.gachi.gacha.server.news.domain.NewsExclusion;
 import com.gachi.gacha.server.news.domain.NewsExclusionJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsItemJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsPostProcessor;
+import com.gachi.gacha.server.news.domain.NewsPushTargets;
 import com.gachi.gacha.server.news.infra.NewsProperties;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -140,6 +141,8 @@ public class NewsBatchService {
      *   <li>직전 회차가 만료됐거나 실패한 회차면 넘길 수 있는 후보를 모두 옮긴다. 실패가 이어져도 후보가 사라지지 않는다.</li>
      *   <li>직전 회차가 [다시 수집]으로 버려진 회차면 이월로 받았던 후보만 옮긴다. 직접 수집한 후보는 같은 기간을 다시
      *       수집해서 얻는데, 이월로 받은 후보는 다시 수집해도 얻을 수 없기 때문이다.</li>
+     *   <li>직전 회차가 승인된 회차면 소식은 이미 공개됐으므로, 승인 요청 한도({@link NewsPushTargets#MAX_PER_APPROVAL}건)를
+     *       넘어 공개하지 않은 푸시 대상만 옮긴다.</li>
      * </ul>
      * 넘길 수 있는 후보는 링크가 검증됐고, 끝나지 않았고, 아직 공개되지 않았고, 사람이 제외하지 않은 것이다.
      * 만료된 회차에 들어온 승인 표는 옮기지 않는다.
@@ -150,19 +153,13 @@ public class NewsBatchService {
         if (recent.isEmpty()) {
             return 0;
         }
-        NewsBatch previous = recent.getFirst();
-        if (previous.getApprovedAt() != null) {
-            return 0;   // 승인된 뒤 발송에 실패한 회차다. 후보는 이미 공개됐다
-        }
-        boolean onlyCarried = previous.getStatus() == NewsBatchStatus.DISCARDED;
-        if (!previous.getStatus().isCarryOverSource() && !onlyCarried) {
-            return 0;
-        }
         LocalDate todayKst = LocalDate.now(clock.withZone(properties.zone()));
-        List<NewsCandidate> eligible = candidateRepository.findAllByBatchIdOrderByIdAsc(previous.getId()).stream()
-                .filter(candidate -> !onlyCarried || candidate.getCarriedFromId() != null)
+        List<NewsCandidate> eligible = carryOverSource(recent.getFirst()).stream()
                 .filter(candidate -> candidate.isCarryOverEligible(todayKst))
                 .toList();
+        if (eligible.isEmpty()) {
+            return 0;
+        }
         Set<String> known = publishedOrExcludedKeys(newBatch.getTopic(), eligible.stream().map(NewsCandidate::linkKey).toList());
         List<NewsCandidate> carried = eligible.stream()
                 .filter(candidate -> !known.contains(candidate.linkKey()))
@@ -170,6 +167,19 @@ public class NewsBatchService {
                 .toList();
         candidateRepository.saveAll(carried);
         return carried.size();
+    }
+
+    private List<NewsCandidate> carryOverSource(final NewsBatch previous) {
+        if (previous.getApprovedAt() != null) {
+            return NewsPushTargets.deferred(candidateRepository.findAllByBatchIdOrderByIdAsc(previous.getId()));
+        }
+        boolean onlyCarried = previous.getStatus() == NewsBatchStatus.DISCARDED;
+        if (!previous.getStatus().isCarryOverSource() && !onlyCarried) {
+            return List.of();
+        }
+        return candidateRepository.findAllByBatchIdOrderByIdAsc(previous.getId()).stream()
+                .filter(candidate -> !onlyCarried || candidate.getCarriedFromId() != null)
+                .toList();
     }
 
     /**

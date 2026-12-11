@@ -20,6 +20,7 @@ import com.gachi.gacha.server.news.domain.NewsItem;
 import com.gachi.gacha.server.news.domain.NewsItemJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsKind;
 import com.gachi.gacha.server.news.domain.NewsPostProcessor;
+import com.gachi.gacha.server.news.domain.NewsPushTargets;
 import com.gachi.gacha.server.news.domain.NewsSection;
 import com.gachi.gacha.server.news.domain.NewsTiming;
 import com.gachi.gacha.server.news.infra.NewsProperties;
@@ -226,6 +227,30 @@ class NewsBatchServiceTest {
 
         // then
         assertThat(candidateRepository.findAllByBatchIdOrderByIdAsc(started.batchId())).isEmpty();
+        assertThat(started.expired()).isNull();
+    }
+
+    @Test
+    @DisplayName("승인된 회차에서 승인 요청 한도(30건)를 넘어 공개하지 않은 푸시 대상은 다음 회차로 이월한다")
+    void carriesDeferredPushTargetsFromApprovedBatch() {
+        // given: 시작일이 이른 푸시 대상 30건은 승인 요청에서 다뤘고, 가장 늦게 시작하는 1건은 한도를 넘었다
+        NewsBatch approved = awaitingBatch();
+        for (int index = 1; index <= NewsPushTargets.MAX_PER_APPROVAL; index++) {
+            candidate(approved, NewsSection.KOREA_STORE, "푸시 " + index, "x:" + index, FUTURE.minusDays(40 - index), null, true);
+        }
+        NewsCandidate deferred = candidate(approved, NewsSection.KOREA_STORE, "한도 초과", "x:99", FUTURE, null, true);
+        approved.approve(LocalDateTime.now(), LocalDateTime.now().plusHours(1));
+        entityManager.flush();
+
+        // when
+        Started started = batchService.begin(TOPIC, "THURSDAY", config.targetsOf("THURSDAY"), config, TODAY).orElseThrow();
+        entityManager.flush();
+        entityManager.clear();
+
+        // then
+        assertThat(candidateRepository.findAllByBatchIdOrderByIdAsc(started.batchId()))
+                .extracting(NewsCandidate::getTitle, NewsCandidate::getCarriedFromId)
+                .containsExactly(tuple("한도 초과", deferred.getId()));
         assertThat(started.expired()).isNull();
     }
 

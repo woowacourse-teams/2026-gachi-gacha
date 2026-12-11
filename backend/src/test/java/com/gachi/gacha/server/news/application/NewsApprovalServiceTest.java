@@ -21,6 +21,7 @@ import com.gachi.gacha.server.news.domain.NewsExclusionJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsItem;
 import com.gachi.gacha.server.news.domain.NewsItemJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsKind;
+import com.gachi.gacha.server.news.domain.NewsPushTargets;
 import com.gachi.gacha.server.news.domain.NewsSection;
 import com.gachi.gacha.server.news.domain.NewsSendPolicy;
 import com.gachi.gacha.server.news.domain.NewsTiming;
@@ -28,6 +29,7 @@ import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -100,6 +102,31 @@ class NewsApprovalServiceTest {
             assertThat(itemRepository.findAll()).filteredOn(item -> item.getTopic().equals(TOPIC))
                     .extracting(item -> item.getCandidate().getId(), NewsItem::getPublishedAt)
                     .containsExactlyInAnyOrder(tuple(push.getId(), approved.getSendAt()), tuple(tabOnly.getId(), approved.getSendAt()));
+        }
+
+        @Test
+        @DisplayName("푸시 대상이 30건을 넘으면 승인 요청에서 다룬 30건(시작일이 빠른 순)만 공개하고 나머지는 공개하지 않는다")
+        void publishesOnlyPushTargetsInApproval() {
+            NewsBatch batch = awaitingBatch();
+            List<NewsCandidate> inApproval = new ArrayList<>();
+            for (int index = 1; index <= NewsPushTargets.MAX_PER_APPROVAL; index++) {
+                inApproval.add(candidate(batch, NewsSection.KOREA_STORE, "푸시 " + index, "x:" + index, FUTURE.minusDays(40 - index),
+                        null, true, null));
+            }
+            NewsCandidate deferred = push(batch, "가장 늦게 시작", "x:99");
+            NewsCandidate tabOnly = tabOnly(batch, "탭만 소식", "x:98");
+
+            service.approve(batch.getId(), "U1");
+            service.approve(batch.getId(), "U2");
+            entityManager.flush();
+            entityManager.clear();
+
+            List<Long> published = itemRepository.findAllByBatchId(batch.getId()).stream()
+                    .map(item -> item.getCandidate().getId()).toList();
+            assertThat(published).hasSize(NewsPushTargets.MAX_PER_APPROVAL + 1)
+                    .containsAll(inApproval.stream().map(NewsCandidate::getId).toList())
+                    .contains(tabOnly.getId())
+                    .doesNotContain(deferred.getId());
         }
 
         @Test

@@ -157,7 +157,7 @@ class NewsSlackMessageBuilderTest {
     }
 
     @Test
-    @DisplayName("푸시 대상이 30건을 넘으면 버튼은 30건까지만 달고, 승인 버튼 줄은 블록이 많아도 잘리지 않는다")
+    @DisplayName("푸시 대상이 30건을 넘으면 버튼은 30건까지만 달고 나머지는 다음 승인 요청으로 넘긴다고 알리며, 승인 버튼 줄은 잘리지 않는다")
     void keepsActionsWithinBlockLimit() {
         List<NewsCandidate> candidates = new ArrayList<>();
         for (int index = 0; index < 60; index++) {
@@ -173,7 +173,7 @@ class NewsSlackMessageBuilderTest {
         assertThat(buttons).isEqualTo(30);
         assertThat(message.blocks().size()).isLessThanOrEqualTo(50);
         assertThat(message.blocks().get(message.blocks().size() - 1).path("type").asString()).isEqualTo("actions");
-        assertThat(text(message)).contains("… 외 30건 (이 소식들은 [제외]를 달지 못했습니다)");
+        assertThat(text(message)).contains("*푸시 대상 60건*").contains("… 외 30건은 다음 승인 요청으로 넘깁니다 (한 번에 30건까지 승인할 수 있습니다)");
     }
 
     @Test

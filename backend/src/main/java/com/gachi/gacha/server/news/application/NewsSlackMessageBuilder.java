@@ -8,6 +8,7 @@ import com.gachi.gacha.server.news.domain.NewsBatch;
 import com.gachi.gacha.server.news.domain.NewsBatchStatus;
 import com.gachi.gacha.server.news.domain.NewsCandidate;
 import com.gachi.gacha.server.news.domain.NewsDateFormat;
+import com.gachi.gacha.server.news.domain.NewsPushTargets;
 import com.gachi.gacha.server.news.domain.NewsReview;
 import com.gachi.gacha.server.news.infra.NewsProperties;
 import com.gachi.gacha.server.news.infra.SlackClient.SlackMessage;
@@ -15,7 +16,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -52,9 +52,6 @@ public class NewsSlackMessageBuilder {
     private static final int WARNING_LINES = 15;
     private static final Pattern SAFE_LINK = Pattern.compile("^https?://[^\\s<>|]+$");
     private static final Pattern SLACK_USER_ID = Pattern.compile("^[UW][A-Z0-9]+$");
-    private static final Comparator<NewsCandidate> EARLIEST_START_FIRST = Comparator
-            .comparing(NewsCandidate::getStartDate, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(NewsCandidate::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
     private final NewsProperties properties;
     private final ObjectMapper objectMapper;
@@ -252,7 +249,7 @@ public class NewsSlackMessageBuilder {
     ) {
         List<NewsCandidate> matched = view.candidates().stream()
                 .filter(candidate -> candidate.getReview() == review)
-                .sorted(EARLIEST_START_FIRST)
+                .sorted(NewsPushTargets.EARLIEST_START_FIRST)
                 .toList();
         if (matched.isEmpty()) {
             return;
@@ -267,27 +264,26 @@ public class NewsSlackMessageBuilder {
 
     /**
      * 승인 요청에서는 푸시 대상마다 줄 끝에 [제외] 버튼을, 이미 제외한 소식에는 [되돌리기] 버튼을 단다.
-     * 슬랙은 메시지 하나에 블록 50개까지라 30건까지만 버튼을 단다.
+     * 슬랙은 메시지 하나에 블록 50개까지라 30건까지만 버튼을 달고, 나머지는 이번에 공개하지 않고 다음 승인 요청으로 넘긴다.
      */
     private void addPushTargetsWithButtons(final List<ObjectNode> blocks, final BatchView view) {
-        List<NewsCandidate> pushTargets = view.candidates().stream()
-                .filter(candidate -> candidate.getReview() == NewsReview.PUSH_TARGET)
-                .sorted(EARLIEST_START_FIRST)
-                .toList();
-        if (pushTargets.isEmpty()) {
+        List<NewsCandidate> inApproval = NewsPushTargets.inApproval(view.candidates());
+        if (inApproval.isEmpty()) {
             return;
         }
-        addText(blocks, "*푸시 대상 " + pushTargets.size() + "건*");
+        int deferred = NewsPushTargets.deferred(view.candidates()).size();
+        addText(blocks, "*푸시 대상 " + (inApproval.size() + deferred) + "건*");
         Long batchId = view.batch().getId();
-        pushTargets.stream().limit(PUSH_TARGET_LINES).forEach(candidate -> {
+        inApproval.forEach(candidate -> {
             boolean excluded = view.isExcluded(candidate);
             ObjectNode button = excluded
                     ? button("되돌리기", ACTION_UNDO_EXCLUDE, batchId + ":" + candidate.getId(), null)
                     : button("제외", ACTION_EXCLUDE, batchId + ":" + candidate.getId(), null);
             blocks.add(sectionWithButton(candidateLine(candidate, false, excluded), button));
         });
-        if (pushTargets.size() > PUSH_TARGET_LINES) {
-            addText(blocks, "… 외 " + (pushTargets.size() - PUSH_TARGET_LINES) + "건 (이 소식들은 [제외]를 달지 못했습니다)");
+        if (deferred > 0) {
+            addText(blocks, "… 외 " + deferred + "건은 다음 승인 요청으로 넘깁니다 (한 번에 " + NewsPushTargets.MAX_PER_APPROVAL
+                    + "건까지 승인할 수 있습니다)");
         }
     }
 

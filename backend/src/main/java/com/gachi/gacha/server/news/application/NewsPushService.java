@@ -7,6 +7,7 @@ import com.gachi.gacha.server.news.domain.NewsItem;
 import com.gachi.gacha.server.news.domain.NewsItemJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsMemberTopicJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsPushCopy;
+import com.gachi.gacha.server.news.domain.NewsPushTargets;
 import com.gachi.gacha.server.news.domain.NewsSendPolicy;
 import com.gachi.gacha.server.news.infra.NewsProperties;
 import com.gachi.gacha.server.notification.application.PushMessage;
@@ -129,8 +130,8 @@ public class NewsPushService {
             return TestSend.CLOSED;
         }
         LocalDate todayKst = todayKst();
-        List<NewsCandidate> leads = view.candidates().stream()
-                .filter(NewsCandidate::isPushTarget)
+        // 승인하면 실제로 나갈 범위(승인 요청에서 다루는 30건)와 같게 맞춘다
+        List<NewsCandidate> leads = NewsPushTargets.inApproval(view.candidates()).stream()
                 .filter(candidate -> !view.isExcluded(candidate))
                 .filter(candidate -> !candidate.isEndedOn(todayKst))
                 .toList();

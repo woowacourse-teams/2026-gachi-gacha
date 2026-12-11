@@ -13,6 +13,7 @@ import com.gachi.gacha.server.news.domain.NewsExclusion;
 import com.gachi.gacha.server.news.domain.NewsExclusionJpaRepository;
 import com.gachi.gacha.server.news.domain.NewsItem;
 import com.gachi.gacha.server.news.domain.NewsItemJpaRepository;
+import com.gachi.gacha.server.news.domain.NewsPushTargets;
 import com.gachi.gacha.server.news.domain.NewsSendPolicy;
 import com.gachi.gacha.server.news.infra.NewsProperties;
 import java.time.Clock;
@@ -177,14 +178,18 @@ public class NewsApprovalService {
 
     /**
      * 승인된 회차의 소식을 공개한다. 푸시 대상이 있으면 발송 예정 시각에, 없으면 지금 공개한다.
+     * 승인 요청에서 다루지 못한 푸시 대상(30건 초과분)은 공개하지 않고, 다음 수집 회차로 이월해 다음 승인 요청에 올린다.
      * 푸시와 목록 공개 시각을 같게 두려고 발송 예정 시각을 여기서 정하고, 하루·주 상한도 이때 반영한다.
      */
     private void publish(final NewsBatch batch) {
         Long batchId = batch.getId();
         String topic = batch.getTopic();
         LocalDate todayKst = LocalDate.now(clock.withZone(properties.zone()));
-        List<NewsCandidate> candidates = candidateRepository.findAllByBatchIdOrderByIdAsc(batchId).stream()
+        List<NewsCandidate> collected = candidateRepository.findAllByBatchIdOrderByIdAsc(batchId);
+        Set<Long> deferred = NewsPushTargets.deferred(collected).stream().map(NewsCandidate::getId).collect(Collectors.toSet());
+        List<NewsCandidate> candidates = collected.stream()
                 .filter(candidate -> candidate.getReview().isPublishable())
+                .filter(candidate -> !deferred.contains(candidate.getId()))
                 .toList();
         List<String> linkKeys = candidates.stream().map(NewsCandidate::linkKey).toList();
         Set<String> blocked = linkKeys.isEmpty() ? Set.of() : exclusionRepository.findAllByTopicAndLinkKeyIn(topic, linkKeys).stream()
@@ -202,7 +207,8 @@ public class NewsApprovalService {
         batch.approve(now, sendAt);
         LocalDateTime publishedAt = sendAt != null ? sendAt : now;
         itemRepository.saveAll(publishable.stream().map(candidate -> NewsItem.publish(topic, candidate, publishedAt)).toList());
-        log.info("신상 소식 승인. batchId = {}, 공개 {}건, 발송 예정 = {}", batchId, publishable.size(), sendAt);
+        log.info("신상 소식 승인. batchId = {}, 공개 {}건, 다음 승인으로 넘김 {}건, 발송 예정 = {}",
+                batchId, publishable.size(), deferred.size(), sendAt);
     }
 
     /**
