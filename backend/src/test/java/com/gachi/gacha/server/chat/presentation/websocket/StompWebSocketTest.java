@@ -52,7 +52,7 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class StompWebSocketTest {
+class 결StompWebSocketTest {
 
     private static final long TIMEOUT_SECONDS = 10;
     private static final Long MEMBER_ID = 2L;
