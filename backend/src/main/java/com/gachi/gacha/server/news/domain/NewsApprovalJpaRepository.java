@@ -12,4 +12,6 @@ public interface NewsApprovalJpaRepository extends JpaRepository<NewsApproval, L
     List<NewsApproval> findAllByBatchIdOrderByIdAsc(Long batchId);
 
     long countByBatchId(Long batchId);
+
+    boolean existsByBatchId(Long batchId);
 }

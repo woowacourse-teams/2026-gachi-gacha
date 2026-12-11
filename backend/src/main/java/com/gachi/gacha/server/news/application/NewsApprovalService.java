@@ -114,7 +114,7 @@ public class NewsApprovalService {
      * 승인 표가 들어온 뒤에 바뀌었으면 슬랙 메시지에 알린다. 이미 들어온 표는 지우지 않는다.
      */
     private void markChangedIfVoted(final NewsBatch batch, final String slackUserId) {
-        if (!approvalRepository.findAllByBatchIdOrderByIdAsc(batch.getId()).isEmpty()) {
+        if (approvalRepository.existsByBatchId(batch.getId())) {
             batch.markChangedAfterVote(slackUserId);
         }
     }
