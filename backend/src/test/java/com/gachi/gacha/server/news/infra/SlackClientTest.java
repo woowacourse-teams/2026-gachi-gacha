@@ -12,7 +12,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.gachi.gacha.server.news.infra.SlackClient.SlackMessage;
+import java.net.ConnectException;
 import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -136,30 +138,40 @@ class SlackClientTest {
     }
 
     @Test
-    @DisplayName("5xx 는 2번까지 다시 시도하고, 성공하면 그 결과를 돌려준다")
-    void retriesServerErrors() {
+    @DisplayName("5xx 는 슬랙이 이미 메시지를 만들었을 수 있어서 다시 시도하지 않는다 (승인 카드 중복 방지)")
+    void doesNotRetryServerErrors() {
         server.expect(requestTo(API + "/chat.postMessage")).andRespond(withServerError());
-        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
-        server.expect(requestTo(API + "/chat.postMessage"))
-                .andRespond(withSuccess("{\"ok\": true, \"ts\": \"1.1\"}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.postMessage("C0NEWS", message())).isEqualTo("1.1");
+        assertThatThrownBy(() -> client.postMessage("C0NEWS", message()))
+                .isInstanceOf(SlackClient.SlackException.class).hasMessage("chat.postMessage 호출 실패: HTTP 500");
 
         server.verify();
         assertThat(waited).isEmpty();
     }
 
     @Test
-    @DisplayName("네트워크 오류도 다시 시도하고, 계속 실패하면 토큰 없이 예외로 알린다")
-    void retriesNetworkErrors() {
-        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withException(new SocketTimeoutException("timeout")));
-        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withException(new SocketTimeoutException("timeout")));
-        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withException(new SocketTimeoutException("timeout")));
+    @DisplayName("응답 타임아웃은 슬랙이 이미 처리했을 수 있어서 다시 시도하지 않고, 토큰 없이 예외로 알린다")
+    void doesNotRetryReadTimeout() {
+        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withException(new SocketTimeoutException("read timed out")));
 
         assertThatThrownBy(() -> client.postMessage("C0NEWS", message()))
                 .isInstanceOf(SlackClient.SlackException.class)
                 .hasMessage("chat.postMessage 호출 실패: 네트워크/타임아웃")
                 .hasMessageNotContaining(TOKEN);
+
+        server.verify();
+        assertThat(waited).isEmpty();
+    }
+
+    @Test
+    @DisplayName("연결조차 되지 않은 실패는 슬랙에 닿지 않았으니 2번까지 다시 시도하고, 성공하면 그 결과를 돌려준다")
+    void retriesConnectionFailures() {
+        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withException(new ConnectException("Connection refused")));
+        server.expect(requestTo(API + "/chat.postMessage")).andRespond(withException(new UnknownHostException("slack.com")));
+        server.expect(requestTo(API + "/chat.postMessage"))
+                .andRespond(withSuccess("{\"ok\": true, \"ts\": \"1.1\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.postMessage("C0NEWS", message())).isEqualTo("1.1");
 
         server.verify();
         assertThat(waited).isEmpty();

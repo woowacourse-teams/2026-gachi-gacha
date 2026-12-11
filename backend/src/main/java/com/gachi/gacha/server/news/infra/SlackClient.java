@@ -1,5 +1,8 @@
 package com.gachi.gacha.server.news.infra;
 
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +24,9 @@ import tools.jackson.databind.node.ObjectNode;
  * 슬랙 Web API 클라이언트. 웹훅이 아니라 봇 토큰으로 보내야 같은 메시지를 다시 그리고(chat.update) 스레드에 답할 수 있다.
  *
  * <p>슬랙은 실패해도 HTTP 200 에 {"ok": false, "error": "..."} 를 돌려주므로 ok 값으로 성공을 판단한다.
- * 네트워크 오류, 429, 5xx 만 재시도하고(메시지 보내기와 안내만, 다시 그리기는 재시도하지 않는다),
+ * 재시도는 메시지 보내기와 안내만 하고(다시 그리기는 재시도하지 않는다), 슬랙이 메시지를 만들지 않은 게 확실한
+ * 429 와 연결 실패만 다시 보낸다. 응답 타임아웃과 5xx 는 슬랙이 이미 메시지를 만들었을 수 있어서 다시 보내면
+ * 승인 카드가 두 번 생길 수 있으므로 재시도하지 않는다.
  * ok 가 false 인 응답(채널 없음, 권한 없음 등)은 다시 해도 같아서 재시도하지 않는다.
  * 봇 토큰이 없으면(로컬·테스트) 호출하지 않고 보낼 메시지를 로그로 남긴다. 로그와 예외 메시지에 토큰은 넣지 않는다.
  */
@@ -101,20 +106,27 @@ public class SlackClient {
     }
 
     /**
-     * 한 번 보낸다. 429, 5xx, 네트워크 오류는 다시 해 볼 만한 실패로 던지고, 재시도는 호출하는 쪽이 정한다.
+     * 한 번 보낸다. 슬랙이 처리하지 않은 게 확실한 실패(429, 연결 실패)만 다시 해 볼 만한 실패로 던지고, 재시도는 호출하는 쪽이 정한다.
      */
     private @Nullable String post(final String method, final HttpEntity<String> request) {
         try {
             return restTemplate.postForObject(baseUrl + "/" + method, request, String.class);
         } catch (HttpStatusCodeException e) {
             int status = e.getStatusCode().value();
-            boolean retryable = status == 429 || status >= 500;
-            throw new SlackException(method + " 호출 실패: HTTP " + status, retryable, ExternalCallRetry.retryAfter(e.getResponseHeaders()));
+            throw new SlackException(method + " 호출 실패: HTTP " + status, status == 429, ExternalCallRetry.retryAfter(e.getResponseHeaders()));
         } catch (ResourceAccessException e) {
-            throw new SlackException(method + " 호출 실패: 네트워크/타임아웃", true, null);
+            throw new SlackException(method + " 호출 실패: 네트워크/타임아웃", isNotConnected(e), null);
         } catch (RestClientException e) {
             throw new SlackException(method + " 호출 실패: " + e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * 연결조차 되지 않아 요청이 슬랙에 닿지 않은 실패. 응답 타임아웃은 슬랙이 이미 처리했을 수 있어서 여기에 넣지 않는다.
+     */
+    private static boolean isNotConnected(final ResourceAccessException e) {
+        Throwable cause = e.getCause();
+        return cause instanceof ConnectException || cause instanceof NoRouteToHostException || cause instanceof UnknownHostException;
     }
 
     /**
