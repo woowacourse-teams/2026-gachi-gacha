@@ -208,7 +208,7 @@ class NewsItemJpaRepositoryTest {
     @DisplayName("한 회차에서 공개한 소식의 공개 시각과 수정 시각을 한 번에 바꾸고, 다른 회차 소식은 그대로 둔다")
     void reschedulesItemsOfBatch() {
         NewsItem inBatch = save(TOPIC, "이 회차 소식", null, null, NOW);
-        NewsBatch other = batchRepository.saveAndFlush(NewsBatch.start(TOPIC, "THURSDAY",
+        NewsBatch other = batchRepository.saveAndFlush(NewsBatch.start("OTHER_TOPIC", "THURSDAY",
                 List.of(CollectPeriod.notCollected("chiikawashop_kr", TODAY.minusDays(7), TODAY)), false, "chiikawa-v2"));
         NewsCandidate otherCandidate = candidateRepository.save(NewsCandidate.collected(other.getId(), news(NewsSection.KOREA_STORE,
                 NewsKind.RELEASE, "다른 회차 소식", null, null, "https://x.com/a/status/999", true, null)));
