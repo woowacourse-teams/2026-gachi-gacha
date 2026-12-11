@@ -153,6 +153,7 @@ public class NewsPushService {
 
     /**
      * 토큰이 없으면 호출하지 않는다. 무효 토큰은 발송이 끝난 뒤 정리한다.
+     * 정리에 실패해도 FCM 이 이미 받아들인 발송 결과는 그대로 돌려준다. 지우지 못한 토큰은 다음 발송 때 다시 무효로 돌아와 정리된다.
      */
     private PushResult deliver(final List<String> tokens, final PushMessage message) {
         if (tokens.isEmpty()) {
@@ -160,9 +161,17 @@ public class NewsPushService {
         }
         PushResult result = pushSender.sendWithResult(tokens, message);
         if (!result.invalidTokens().isEmpty()) {
-            pushTokenService.deleteInvalidTokens(result.invalidTokens());
+            deleteInvalidTokens(result.invalidTokens());
         }
         return result;
+    }
+
+    private void deleteInvalidTokens(final List<String> invalidTokens) {
+        try {
+            pushTokenService.deleteInvalidTokens(invalidTokens);
+        } catch (RuntimeException e) {
+            log.error("무효 푸시 토큰을 정리하지 못했다. 발송 결과에는 영향 없음. 토큰 {}개", invalidTokens.size(), e);
+        }
     }
 
     private void warnStuckSending(final LocalDateTime now) {

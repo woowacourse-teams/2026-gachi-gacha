@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -153,6 +154,24 @@ class NewsPushServiceTest {
 
             then(pushSender).should(times(2)).sendWithResult(anyList(), any());
             then(approvalService).should(never()).postpone(anyLong());
+        }
+
+        @Test
+        @DisplayName("무효 토큰 정리에 실패해도 FCM 이 받아들인 발송 결과를 그대로 기록한다")
+        void tokenCleanupFailureKeepsSendResult() {
+            NewsPushService service = serviceAt("2026-11-25T10:00:00");
+            prepareDue(7L);
+            givenSubscribers(List.of(1L), List.of(token(1L, "t1"), token(1L, "t2")));
+            given(pushSender.sendWithResult(anyList(), any())).willReturn(new PushResult(1, 1, 0, List.of("t2")));
+            willThrow(new IllegalStateException("db down")).given(pushTokenService).deleteInvalidTokens(anyList());
+
+            service.sendDue();
+
+            then(pushTokenService).should().deleteInvalidTokens(List.of("t2"));
+            then(approvalService).should().finishSending(7L, true);
+            ArgumentCaptor<String> reply = ArgumentCaptor.forClass(String.class);
+            then(reporter).should().replyInThread(eq(7L), reply.capture());
+            assertThat(reply.getValue()).startsWith("발송 완료 · 구독자 1명 · 기기 2대 중 성공 1 / 실패 1");
         }
 
         @Test
