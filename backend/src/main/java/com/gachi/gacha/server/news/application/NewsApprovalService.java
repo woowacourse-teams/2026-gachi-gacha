@@ -259,7 +259,7 @@ public class NewsApprovalService {
                 .ifPresent(batch -> {
                     LocalDateTime next = nextSendAt(batch.getTopic(), batchId);
                     batch.postpone(next);
-                    itemRepository.findAllByBatchId(batchId).forEach(item -> item.reschedule(next));
+                    itemRepository.reschedule(batchId, next, LocalDateTime.now(clock));
                     log.info("신상 소식 발송 시각을 미룸. batchId = {}, 다음 발송 = {}", batchId, next);
                 });
     }

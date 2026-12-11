@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -46,4 +47,15 @@ public interface NewsItemJpaRepository extends JpaRepository<NewsItem, Long> {
      */
     @Query("select item from NewsItem item join fetch item.candidate candidate where candidate.batchId = :batchId")
     List<NewsItem> findAllByBatchId(@Param("batchId") Long batchId);
+
+    /**
+     * 한 회차에서 공개한 소식의 공개 시각을 한 번에 바꾼다. 발송이 미뤄지면 목록 공개 시각도 같이 미룬다.
+     * 벌크 수정이라 Auditing 이 동작하지 않아서 수정 시각도 함께 넣는다.
+     */
+    @Modifying
+    @Query("""
+            update NewsItem item set item.publishedAt = :publishedAt, item.updatedAt = :now
+            where item.candidate.id in (select candidate.id from NewsCandidate candidate where candidate.batchId = :batchId)
+            """)
+    int reschedule(@Param("batchId") Long batchId, @Param("publishedAt") LocalDateTime publishedAt, @Param("now") LocalDateTime now);
 }
