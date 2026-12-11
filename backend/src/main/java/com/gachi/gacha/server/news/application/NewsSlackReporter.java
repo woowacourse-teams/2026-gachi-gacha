@@ -11,7 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.stereotype.Component;
 
 /**
- * 회차의 상태를 슬랙에 보여준다. 수집 결과는 새 메시지로 보내고(chat.postMessage, 실패하면 재시도),
+ * 회차의 상태를 슬랙에 보여준다. 수집 결과는 새 메시지로 보내고(chat.postMessage, 슬랙이 처리하지 않은 게 확실한 429·연결 실패만 재시도),
  * 상태가 바뀔 때마다 같은 메시지를 다시 그린다(chat.update, 재시도하지 않고 로그만 남긴다).
  * 슬랙이 실패해도 DB의 회차 상태는 이미 정해졌으므로 예외를 밖으로 던지지 않는다.
  */
