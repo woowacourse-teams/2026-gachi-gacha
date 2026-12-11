@@ -133,6 +133,7 @@ public class NewsInteractionService {
 
     /**
      * 지금 묶음을 버리고, 수집은 신상 소식 전용 실행기에서 이어서 한다(몇 분이 걸린다).
+     * 버린 회차는 되돌릴 수 없으므로 슬랙 안내보다 수집을 먼저 넘긴다. 안내가 실패해도 수집은 진행된다.
      */
     private void recollect(final SlackInteraction interaction, final SlackInteraction.Action action) {
         long[] ids = parseIds(action.value(), 1);
@@ -141,9 +142,9 @@ public class NewsInteractionService {
             return;
         }
         approvalService.discard(ids[0]).ifPresentOrElse(discarded -> {
+            scheduler.recollect(discarded.topic(), discarded.handles());
             reporter.refresh(ids[0]);
             reply(interaction, RECOLLECT_STARTED_MESSAGE);
-            scheduler.recollect(discarded.topic(), discarded.handles());
         }, () -> reply(interaction, CLOSED_MESSAGE));
     }
 

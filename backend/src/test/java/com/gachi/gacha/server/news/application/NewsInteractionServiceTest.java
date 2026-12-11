@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
@@ -22,6 +23,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 class NewsInteractionServiceTest {
 
@@ -156,14 +158,27 @@ class NewsInteractionServiceTest {
     class Recollect {
 
         @Test
-        @DisplayName("회차를 버리고, 메시지를 다시 그리고, 수집을 신상 소식 실행기에 넘긴다")
+        @DisplayName("회차를 버리면 먼저 수집을 신상 소식 실행기에 넘기고, 그다음 메시지를 다시 그리고 안내한다")
         void discardsAndRecollects() {
             given(approvalService.discard(7L)).willReturn(Optional.of(new Discarded("CHIIKAWA", List.of("chiikawashop_kr"))));
 
             service.handle(interaction(APPROVER, "news_recollect", "7"));
 
-            then(reporter).should().refresh(7L);
-            then(slackClient).should().postEphemeral(CHANNEL, APPROVER, NewsInteractionService.RECOLLECT_STARTED_MESSAGE);
+            InOrder order = inOrder(scheduler, reporter, slackClient);
+            order.verify(scheduler).recollect("CHIIKAWA", List.of("chiikawashop_kr"));
+            order.verify(reporter).refresh(7L);
+            order.verify(slackClient).postEphemeral(CHANNEL, APPROVER, NewsInteractionService.RECOLLECT_STARTED_MESSAGE);
+        }
+
+        @Test
+        @DisplayName("슬랙 안내에 실패해도 버린 회차의 다시 수집은 시작한다")
+        void recollectsEvenIfReplyFails() {
+            given(approvalService.discard(7L)).willReturn(Optional.of(new Discarded("CHIIKAWA", List.of("chiikawashop_kr"))));
+            willThrow(new SlackClient.SlackException("chat.postEphemeral 호출 실패: 네트워크/타임아웃"))
+                    .given(slackClient).postEphemeral(CHANNEL, APPROVER, NewsInteractionService.RECOLLECT_STARTED_MESSAGE);
+
+            service.handle(interaction(APPROVER, "news_recollect", "7"));
+
             then(scheduler).should().recollect("CHIIKAWA", List.of("chiikawashop_kr"));
         }
 
