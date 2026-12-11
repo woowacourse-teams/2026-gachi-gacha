@@ -90,10 +90,15 @@ public class NewsService {
                 .isEmpty();
     }
 
+    /**
+     * 탭을 본 시각만 기록한다. 같은 때 들어온 구독 변경을 덮지 않도록 엔티티를 거치지 않고 그 컬럼만 바꾼다.
+     */
     @Transactional
     public void markViewed(final Long memberId, final String topic) {
         requireTopic(topic);
-        findOrCreate(memberId, topic).view(LocalDateTime.now(clock));
+        LocalDateTime now = LocalDateTime.now(clock);
+        memberTopicRepository.insertIfAbsent(memberId, topic, now);
+        memberTopicRepository.updateLastViewedAt(memberId, topic, now);
     }
 
     public boolean isSubscribed(final Long memberId, final String topic) {

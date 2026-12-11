@@ -172,6 +172,45 @@ class NewsItemJpaRepositoryTest {
     }
 
     @Test
+    @DisplayName("탭 열람은 본 시각만 바꾸고, 먼저 읽어 둔 엔티티로 구독을 바꿔도 본 시각을 덮지 않는다")
+    void viewAndSubscriptionDoNotOverwriteEachOther() {
+        Long memberId = newMember();
+        memberTopicRepository.insertIfAbsent(memberId, TOPIC, NOW);
+        NewsMemberTopic loaded = memberTopicRepository.findByMemberIdAndTopic(memberId, TOPIC).orElseThrow();
+        loaded.subscribe(NOW);
+        entityManager.flush();
+
+        // 구독 변경 요청이 행을 읽어 둔 사이에 열람 요청이 본 시각을 기록한다
+        memberTopicRepository.updateLastViewedAt(memberId, TOPIC, NOW.plusHours(1));
+        loaded.unsubscribe(NOW.plusHours(2));
+        entityManager.flush();
+        entityManager.clear();
+
+        NewsMemberTopic row = memberTopicRepository.findByMemberIdAndTopic(memberId, TOPIC).orElseThrow();
+        assertThat(row.isSubscribed()).isFalse();
+        assertThat(row.getUnsubscribedAt()).isEqualTo(NOW.plusHours(2));
+        assertThat(row.getLastViewedAt()).isEqualTo(NOW.plusHours(1));
+    }
+
+    @Test
+    @DisplayName("탭 열람 기록은 구독 여부를 바꾸지 않는다")
+    void viewKeepsSubscription() {
+        Long memberId = newMember();
+        subscribe(memberId, true);
+        entityManager.flush();
+        entityManager.clear();
+
+        int updated = memberTopicRepository.updateLastViewedAt(memberId, TOPIC, NOW.plusHours(1));
+        entityManager.clear();
+
+        assertThat(updated).isEqualTo(1);
+        NewsMemberTopic row = memberTopicRepository.findByMemberIdAndTopic(memberId, TOPIC).orElseThrow();
+        assertThat(row.isSubscribed()).isTrue();
+        assertThat(row.getLastViewedAt()).isEqualTo(NOW.plusHours(1));
+        assertThat(row.getUpdatedAt()).isEqualTo(NOW.plusHours(1));
+    }
+
+    @Test
     @DisplayName("새 소식 확인은 목록과 같은 노출 조건으로 하나만 읽고, 기준 시각보다 늦게 공개된 소식만 센다")
     void findsVisibleIdsWithLimit() {
         NewsItem older = save(TOPIC, "먼저 공개", TODAY.plusDays(1), null, NOW.minusHours(2));

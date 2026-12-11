@@ -195,15 +195,13 @@ class NewsServiceTest {
         }
 
         @Test
-        @DisplayName("탭을 봤다고 기록하면 지금 시각을 남기고, 행이 없으면 만든다")
+        @DisplayName("탭을 봤다고 기록하면 행이 없을 때 만들고, 엔티티를 거치지 않고 본 시각만 지금으로 바꾼다")
         void marksViewed() {
-            NewsMemberTopic memberTopic = NewsMemberTopic.of(MEMBER_ID, TOPIC);
-            given(memberTopicRepository.findByMemberIdAndTopic(MEMBER_ID, TOPIC)).willReturn(Optional.of(memberTopic));
-
             service.markViewed(MEMBER_ID, TOPIC);
 
             then(memberTopicRepository).should().insertIfAbsent(MEMBER_ID, TOPIC, NOW);
-            assertThat(memberTopic.getLastViewedAt()).isEqualTo(NOW);
+            then(memberTopicRepository).should().updateLastViewedAt(MEMBER_ID, TOPIC, NOW);
+            then(memberTopicRepository).should(never()).findByMemberIdAndTopic(any(), any());
         }
     }
 
@@ -271,7 +269,7 @@ class NewsServiceTest {
 
     private NewsMemberTopic viewedAt(final LocalDateTime viewedAt) {
         NewsMemberTopic memberTopic = NewsMemberTopic.of(MEMBER_ID, TOPIC);
-        memberTopic.view(viewedAt);
+        ReflectionTestUtils.setField(memberTopic, "lastViewedAt", viewedAt);
         return memberTopic;
     }
 

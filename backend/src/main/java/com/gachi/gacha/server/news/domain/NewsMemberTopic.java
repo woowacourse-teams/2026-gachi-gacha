@@ -12,14 +12,17 @@ import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * 회원이 한 주제에 대해 가진 설정: 구독 여부와 탭을 마지막으로 본 시각. 기본값은 구독하지 않음이다.
  *
  * <p>구독을 꺼도 행을 지우지 않는다. "신상 알림을 끈 비율"을 잴 수 있도록 끈 시각이 남는다.
+ * 구독 변경과 탭 열람이 겹쳐도 서로의 값을 덮지 않도록 바뀐 컬럼만 UPDATE 한다. 탭 열람은 저장소의 쿼리로 시각만 바꾼다.
  */
 @Getter
 @Entity
+@DynamicUpdate
 @Table(name = "news_member_topic")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class NewsMemberTopic extends BaseTimeEntity {
@@ -70,9 +73,5 @@ public class NewsMemberTopic extends BaseTimeEntity {
         }
         this.subscribed = false;
         this.unsubscribedAt = Objects.requireNonNull(now, "now");
-    }
-
-    public void view(final LocalDateTime now) {
-        this.lastViewedAt = Objects.requireNonNull(now, "now");
     }
 }

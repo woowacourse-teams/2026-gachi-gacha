@@ -65,16 +65,4 @@ class NewsMemberTopicTest {
         assertThat(topic.getSubscribedAt()).isEqualTo(T3);
         assertThat(topic.getUnsubscribedAt()).isEqualTo(T2);
     }
-
-    @Test
-    @DisplayName("탭을 본 시각은 구독과 따로 기록한다")
-    void viewIsIndependentOfSubscription() {
-        NewsMemberTopic topic = NewsMemberTopic.of(1L, "CHIIKAWA");
-
-        topic.view(T1);
-        topic.view(T2);
-
-        assertThat(topic.getLastViewedAt()).isEqualTo(T2);
-        assertThat(topic.isSubscribed()).isFalse();
-    }
 }

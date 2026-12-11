@@ -26,6 +26,17 @@ public interface NewsMemberTopicJpaRepository extends JpaRepository<NewsMemberTo
     void insertIfAbsent(@Param("memberId") Long memberId, @Param("topic") String topic, @Param("now") LocalDateTime now);
 
     /**
+     * 탭을 본 시각만 바꾼다. 엔티티를 불러와 저장하면 함께 읽어 둔 구독 여부까지 다시 써서,
+     * 그 사이에 바뀐 구독 선택을 되돌릴 수 있다. 벌크 수정이라 Auditing 이 동작하지 않아서 수정 시각도 함께 넣는다.
+     */
+    @Modifying
+    @Query("""
+            update NewsMemberTopic topic set topic.lastViewedAt = :now, topic.updatedAt = :now
+            where topic.memberId = :memberId and topic.topic = :topic
+            """)
+    int updateLastViewedAt(@Param("memberId") Long memberId, @Param("topic") String topic, @Param("now") LocalDateTime now);
+
+    /**
      * 그 주제를 구독 중인 회원. 푸시를 받을 사람이다.
      */
     @Query("select topic.memberId from NewsMemberTopic topic where topic.topic = :topic and topic.subscribed = true")
