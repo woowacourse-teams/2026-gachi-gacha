@@ -137,7 +137,7 @@ public class NewsApprovalService {
         if (!alreadyVoted) {
             approvalRepository.save(new NewsApproval(batchId, slackUserId));
         }
-        int votes = approvalRepository.findAllByBatchIdOrderByIdAsc(batchId).size();
+        int votes = (int) approvalRepository.countByBatchId(batchId);
         if (votes < properties.requiredApprovals()) {
             return new Vote(alreadyVoted ? VoteStatus.ALREADY_VOTED : VoteStatus.VOTED, votes);
         }

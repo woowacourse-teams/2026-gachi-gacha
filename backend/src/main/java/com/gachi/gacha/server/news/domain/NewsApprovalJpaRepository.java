@@ -10,4 +10,6 @@ public interface NewsApprovalJpaRepository extends JpaRepository<NewsApproval, L
     boolean existsByBatchIdAndSlackUserId(Long batchId, String slackUserId);
 
     List<NewsApproval> findAllByBatchIdOrderByIdAsc(Long batchId);
+
+    long countByBatchId(Long batchId);
 }
