@@ -78,27 +78,45 @@ public class NewsApprovalService {
         if (!isOpen(batch)) {
             return Result.NOT_AWAITING;
         }
-        Optional<NewsCandidate> candidate = candidateRepository.findById(candidateId)
-                .filter(found -> batchId.equals(found.getBatchId()))
-                .filter(found -> found.getReview().isPublishable());
+        Optional<NewsCandidate> candidate = findPublishableCandidate(batchId, candidateId);
         if (candidate.isEmpty()) {
             return Result.NOT_FOUND;
         }
-        String topic = batch.getTopic();
-        String linkKey = candidate.get().linkKey();
-        boolean excluded = exclusionRepository.existsByTopicAndLinkKey(topic, linkKey);
-        if (excluded == exclude) {
+        if (!applyExclusion(batch.getTopic(), candidate.get().linkKey(), slackUserId, exclude)) {
             return Result.NO_CHANGE;
+        }
+        markChangedIfVoted(batch, slackUserId);
+        return Result.DONE;
+    }
+
+    private Optional<NewsCandidate> findPublishableCandidate(final Long batchId, final Long candidateId) {
+        return candidateRepository.findById(candidateId)
+                .filter(found -> batchId.equals(found.getBatchId()))
+                .filter(found -> found.getReview().isPublishable());
+    }
+
+    /**
+     * @return 제외 기록을 새로 남겼거나 지웠으면 true. 이미 그 상태였으면 false
+     */
+    private boolean applyExclusion(final String topic, final String linkKey, final String slackUserId, final boolean exclude) {
+        if (exclusionRepository.existsByTopicAndLinkKey(topic, linkKey) == exclude) {
+            return false;
         }
         if (exclude) {
             exclusionRepository.save(new NewsExclusion(topic, linkKey, slackUserId));
         } else {
             exclusionRepository.deleteByTopicAndLinkKey(topic, linkKey);
         }
-        if (!approvalRepository.findAllByBatchIdOrderByIdAsc(batchId).isEmpty()) {
+        return true;
+    }
+
+    /**
+     * 승인 표가 들어온 뒤에 바뀌었으면 슬랙 메시지에 알린다. 이미 들어온 표는 지우지 않는다.
+     */
+    private void markChangedIfVoted(final NewsBatch batch, final String slackUserId) {
+        if (!approvalRepository.findAllByBatchIdOrderByIdAsc(batch.getId()).isEmpty()) {
             batch.markChangedAfterVote(slackUserId);
         }
-        return Result.DONE;
     }
 
     /**
