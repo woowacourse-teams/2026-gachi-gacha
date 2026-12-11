@@ -43,6 +43,7 @@
     "dynamic": "strict",
     "properties": {
       "tradeId": { "type": "long" },
+      "deleted": { "type": "boolean" },
       "memberId": { "type": "long" },
       "title": {
         "type": "text", "analyzer": "korean", "search_analyzer": "korean_synonym",

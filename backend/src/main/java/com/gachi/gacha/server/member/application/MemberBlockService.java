@@ -58,6 +58,10 @@ public class MemberBlockService {
                 .toList();
     }
 
+    public List<Long> findBlockedMemberIds(final Long blockerId) {
+        return memberBlockJpaRepository.findBlockedMemberIds(blockerId);
+    }
+
     /**
      * 한 방향 판정이다. 비로그인 조회처럼 차단자가 없으면 차단하지 않은 것으로 본다.
      */

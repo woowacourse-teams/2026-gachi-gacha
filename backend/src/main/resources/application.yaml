@@ -152,6 +152,8 @@ elasticsearch:
   index:
     gacha: ${ELASTIC_GACHA_INDEX}
     trade: ${ELASTIC_TRADE_INDEX}
+  trade:
+    versioned-writes: ${ELASTIC_TRADE_VERSIONED_WRITES:false}
   schedule:
       reconcile-cron: ${ELASTIC_TRADE_RECONCILE_CRON:0 0 9 * * *}
       reconcile-zone: ${ELASTIC_TRADE_RECONCILE_ZONE:Asia/Seoul}

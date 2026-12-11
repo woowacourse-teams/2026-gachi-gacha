@@ -1,103 +1,55 @@
 package com.gachi.gacha.server.trade.infra;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
-import co.elastic.clients.elasticsearch._types.FieldValue;
-import co.elastic.clients.elasticsearch._types.SortOrder;
-import co.elastic.clients.elasticsearch._types.query_dsl.BoolQuery;
-import co.elastic.clients.elasticsearch._types.query_dsl.Operator;
-import co.elastic.clients.elasticsearch._types.query_dsl.Query;
-import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.search.Hit;
+import com.gachi.gacha.server.common.infra.elastic.ElasticSearchExecutor;
+import com.gachi.gacha.server.common.infra.elastic.SearchTarget;
+import com.gachi.gacha.server.common.infra.elastic.SearchWindow;
 import com.gachi.gacha.server.common.infra.elastic.dto.SearchResult;
+import com.gachi.gacha.server.member.application.MemberBlockService;
 import com.gachi.gacha.server.trade.infra.dto.TradeDocument;
 import com.gachi.gacha.server.trade.infra.dto.TradeSearchCondition;
 import java.io.IOException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TradeSearchService {
 
-    @Value("${elasticsearch.index.trade}")
-    private String INDEX;
+    private static final String STATS_NO_KEYWORD = "trade_no_keyword";
 
-    private final ElasticsearchClient esClient;
+    private final ElasticSearchExecutor executor;
+    private final TradeSearchQueryFactory queryFactory;
+    private final MemberBlockService memberBlockService;
+
+    @Value("${elasticsearch.index.trade}")
+    private String index;
 
     public SearchResult<TradeDocument> search(final TradeSearchCondition condition) throws IOException {
-        SearchResponse<TradeDocument> response = esClient.search(s -> s
-                .index(INDEX)
-                .from(condition.page() * condition.size())
-                .size(condition.size() + 1)
-                .query(buildQuery(condition))
-                .sort(so -> so.score(sc -> sc.order(SortOrder.Desc)))
-                .sort(so -> so.field(f -> f.field("tradeId").order(SortOrder.Desc))),
-                TradeDocument.class);
-
-        return toSearchResult(condition, response);
-    }
-
-    private Query buildQuery(final TradeSearchCondition condition) {
-        return Query.of(q -> q.bool(b -> {
-            applyKeyword(condition, b);
-            applyCategoryFilter(condition, b);
-            return b;
-        }));
-    }
-
-    private void applyKeyword(final TradeSearchCondition condition, final BoolQuery.Builder boolQueryBuilder) {
-        if (!StringUtils.hasText(condition.keyword())) {
-            boolQueryBuilder.must(m -> m.matchAll(ma -> ma));
-            return;
-        }
-        boolQueryBuilder.should(s -> s.multiMatch(mm -> mm
-                .query(condition.keyword())
-                .fields("title^3", "title.ngram^2", "categories")
-                .fuzziness("AUTO")));
-        boolQueryBuilder.should(s -> s.match(m -> m
-                .query(condition.keyword())
-                .field("categories")
-                .analyzer("korean")
-                .boost(0.5f)));
-        boolQueryBuilder.should(s -> s.match(m -> m
-                .field("title.ngram")
-                .query(condition.keyword())
-                .operator(Operator.And)
-                .boost(1.0f)));
-        boolQueryBuilder.should(s -> s.match(m -> m
-                .field("description")
-                .query(condition.keyword())
-                .operator(Operator.And)
-                .boost(0.3f)));
-        boolQueryBuilder.minimumShouldMatch("1");
-    }
-
-    private void applyCategoryFilter(final TradeSearchCondition condition, final BoolQuery.Builder boolQueryBuilder) {
-        if (condition.categoryIds() == null || condition.categoryIds().isEmpty()) {
-            return;
-        }
-        boolQueryBuilder.filter(f -> f.terms(t -> t
-                .field("categoryIds")
-                .terms(tf -> tf.value(condition.categoryIds().stream()
-                        .map(FieldValue::of).toList()))));
+        final SearchWindow window = SearchWindow.withNextPageProbe(condition.page(), condition.size());
+        final SearchTarget target = new SearchTarget(index, "tradeId", "trade");
+        final List<Long> blockedMemberIds = (condition.viewerId() == null)
+                ? List.of()
+                : memberBlockService.findBlockedMemberIds(condition.viewerId());
+        final List<Hit<TradeDocument>> hits = StringUtils.hasText(condition.keyword())
+                ? executor.searchExactThenExpanded(target, queryFactory.exact(condition, blockedMemberIds),
+                        queryFactory.expanded(condition, blockedMemberIds), window, TradeDocument.class)
+                : executor.search(target, queryFactory.withoutKeyword(condition, blockedMemberIds), window,
+                        STATS_NO_KEYWORD, TradeDocument.class);
+        return toSearchResult(condition, hits);
     }
 
     private SearchResult<TradeDocument> toSearchResult(
             final TradeSearchCondition condition,
-            final SearchResponse<TradeDocument> response
+            final List<Hit<TradeDocument>> searchHits
     ) {
-        List<TradeDocument> hits = response.hits().hits().stream()
-                .map(Hit::source)
-                .toList();
-
-        boolean hasNext = hits.size() > condition.size();
-        List<TradeDocument> content = hasNext ? hits.subList(0, condition.size()) : hits;
-
-        return new SearchResult<>(content, condition.page(), content.size(), hasNext);
+        final List<TradeDocument> documents = searchHits.stream().map(Hit::source).toList();
+        final boolean hasNext = documents.size() > condition.size();
+        final List<TradeDocument> content = hasNext ? documents.subList(0, condition.size()) : documents;
+        return new SearchResult<>(content, condition.page(), condition.size(), hasNext);
     }
+
 }

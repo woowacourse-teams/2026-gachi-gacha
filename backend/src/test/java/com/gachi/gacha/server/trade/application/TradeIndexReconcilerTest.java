@@ -88,6 +88,20 @@ class TradeIndexReconcilerTest {
     }
 
     @Test
+    @DisplayName("버전 색인을 사용하면 전체 동기화에서 과거에 삭제된 거래도 색인 대상으로 전달한다")
+    void reconcile_passesDeletedTradesToTheVersionedWriter() throws Exception {
+        when(tradeIndexService.isVersionedWritesEnabled()).thenReturn(true);
+        when(tradeJpaRepository.findIdsAfterIncludingDeleted(0L, 500)).thenReturn(List.of(1L, 2L));
+
+        reconciler.reconcile();
+
+        verify(tradeIndexService).indexAll(List.of(1L, 2L));
+        verify(tradeJpaRepository).findIdsAfterIncludingDeleted(2L, 500);
+        verify(tradeJpaRepository, never()).findIdsAfter(eq(0L), any(Pageable.class));
+        verify(esClient, never()).bulk(any(BulkRequest.class));
+    }
+
+    @Test
     @DisplayName("reconcile: ES에만 있고 DB에도 없는 문서는 삭제한다")
     void reconcile_deletesOrphans() throws Exception {
         when(tradeJpaRepository.findIdsAfter(eq(0L), any(Pageable.class))).thenReturn(List.of(1L, 2L, 3L));

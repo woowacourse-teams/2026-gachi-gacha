@@ -42,6 +42,7 @@ public class TradeIndexReconciler {
 
     public void reconcile() {
         LocalDateTime startedAt = LocalDateTime.now();
+        boolean versionedWrites = tradeIndexService.isVersionedWritesEnabled();
         long lastId = 0L;
         int indexed = 0;
         int deleted = 0;
@@ -49,7 +50,9 @@ public class TradeIndexReconciler {
         int batchNo = 0;
 
         while (true) {
-            List<Long> ids = tradeJpaRepository.findIdsAfter(lastId, PageRequest.of(0, BATCH_SIZE));
+            List<Long> ids = versionedWrites
+                    ? tradeJpaRepository.findIdsAfterIncludingDeleted(lastId, BATCH_SIZE)
+                    : tradeJpaRepository.findIdsAfter(lastId, PageRequest.of(0, BATCH_SIZE));
             if (ids.isEmpty()) {
                 break;
             }
@@ -58,7 +61,9 @@ public class TradeIndexReconciler {
             try {
                 tradeIndexService.indexAll(ids);                              // DB → ES 덮어쓰기
                 indexed += ids.size();
-                deleted += deleteOrphans(lastId, batchMax, Set.copyOf(ids)); // ES에만 있는 문서 제거
+                if (!versionedWrites) {
+                    deleted += deleteOrphans(lastId, batchMax, Set.copyOf(ids));
+                }
             } catch (Exception e) {
                 failedBatches++;
                 log.error("trade 정합성 점검 배치 실패 batch={} idRange=({}, {}] size={} firstId={} lastId={}",
@@ -67,11 +72,14 @@ public class TradeIndexReconciler {
             lastId = batchMax;
         }
 
-        try {
-            deleted += deleteOrphans(lastId, null, Set.of());                // 마지막 ID 초과 구간
-        } catch (Exception e) {
-            failedBatches++;
-            log.error("trade 끝 구간 고아 정리 실패 afterId={}", lastId, e);
+        // 삭제 표시가 남아 있어야 뒤늦게 도착한 이전 버전을 막을 수 있다.
+        if (!versionedWrites) {
+            try {
+                deleted += deleteOrphans(lastId, null, Set.of());
+            } catch (Exception e) {
+                failedBatches++;
+                log.error("trade 끝 구간 고아 정리 실패 afterId={}", lastId, e);
+            }
         }
 
         logReconcileResult(batchNo, failedBatches, indexed, deleted);
