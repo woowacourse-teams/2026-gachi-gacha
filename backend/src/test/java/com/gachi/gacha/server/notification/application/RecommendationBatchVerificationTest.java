@@ -34,6 +34,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -194,6 +195,41 @@ public class RecommendationBatchVerificationTest {
         return Optional.ofNullable(notificationService
                 .createTradeRecommendationNotifications(List.of(receiverId), tradeId, title)
                 .get(receiverId));
+    }
+
+    @Test
+    @DisplayName("같은 글을 서로 다른 순서로 동시에 저장해도 회원마다 한 번만 저장되고 한쪽만 새 알림으로 받는다")
+    void concurrentSavesOfSameTradeCreateEachNotificationOnce() throws Exception {
+        List<Long> receiverIds = IntStream.range(0, 100)
+                .mapToObj(index -> members.save(Member.builder().nickname("same-trade-" + index).build()).getId())
+                .toList();
+        try {
+            for (long tradeId = 9_000_001L; tradeId <= 9_000_020L; tradeId++) {
+                var start = new CyclicBarrier(2);
+                try (var executor = Executors.newFixedThreadPool(2)) {
+                    var first = executor.submit(saveTogether(receiverIds, tradeId, start));
+                    var second = executor.submit(saveTogether(receiverIds.reversed(), tradeId, start));
+                    List<Long> created = new ArrayList<>(first.get(15, TimeUnit.SECONDS));
+                    created.addAll(second.get(15, TimeUnit.SECONDS));
+                    assertThat(created).containsExactlyInAnyOrderElementsOf(receiverIds);
+                }
+            }
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM notification WHERE trade_id BETWEEN 9000001 AND 9000020", Long.class))
+                    .isEqualTo(2_000);
+        } finally {
+            jdbcTemplate.update("DELETE FROM notification WHERE trade_id BETWEEN 9000001 AND 9000020");
+            jdbcTemplate.update("DELETE FROM member WHERE nickname LIKE 'same-trade-%'");
+        }
+    }
+
+    private Callable<Set<Long>> saveTogether(List<Long> receiverIds, Long tradeId, CyclicBarrier start) {
+        return () -> {
+            start.await(10, TimeUnit.SECONDS);
+            return notificationService
+                    .createTradeRecommendationNotifications(receiverIds, tradeId, "동시 저장")
+                    .keySet();
+        };
     }
 
     private static int countReads(List<String> statements, String table) {
