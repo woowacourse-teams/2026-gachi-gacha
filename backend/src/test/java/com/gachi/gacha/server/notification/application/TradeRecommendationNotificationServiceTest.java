@@ -1,11 +1,14 @@
 package com.gachi.gacha.server.notification.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.gachi.gacha.server.favorite.signal.application.TradeFavoriteMatcher;
@@ -18,12 +21,18 @@ import com.gachi.gacha.server.trade.domain.Trade;
 import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
 import com.gachi.gacha.server.trade.domain.TradeStatus;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -87,117 +96,124 @@ class TradeRecommendationNotificationServiceTest {
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(notificationService, never()).createTradeRecommendationNotification(any(), any(), any());
-        verify(pushService, never()).sendTo(any(), any());
+        verify(notificationService, never()).createTradeRecommendationNotifications(any(), any(), any());
+        verify(pushService, never()).sendToTokens(any(), any(), anyList());
     }
 
     @Test
     @DisplayName("새로 저장한 추천 알림은 한도 안이면 푸시로 전달한다")
     void notifyInterestedMembers_persistsThenPushes() {
         givenCandidates(RECEIVER_ID, 0.15);
-        givenNotificationCreated(RECEIVER_ID, 300L);
-        given(pushLimiter.canPush(RECEIVER_ID, TYPE)).willReturn(true);
-
+        givenNotificationsCreated(RECEIVER_ID);
+        given(pushLimiter.findAllowedReceiverIds(List.of(RECEIVER_ID), TYPE)).willReturn(Set.of(RECEIVER_ID));
+        given(pushService.loadTokensByMember(List.of(RECEIVER_ID)))
+                .willReturn(Map.of(RECEIVER_ID, List.of("token-2")));
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(notificationService).createTradeRecommendationNotification(RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(pushService).sendTo(eq(RECEIVER_ID), any(PushMessage.class));
+        verify(notificationService).createTradeRecommendationNotifications(List.of(RECEIVER_ID), TRADE_ID, trade.getTitle());
+        verify(pushService).sendToTokens(eq(RECEIVER_ID), any(PushMessage.class), eq(List.of("token-2")));
     }
 
     @Test
     @DisplayName("일일 푸시 한도를 넘으면 알림함에는 저장하되 푸시는 보내지 않는다")
     void notifyInterestedMembers_overDailyLimit() {
         givenCandidates(RECEIVER_ID, 0.15);
-        givenNotificationCreated(RECEIVER_ID, 300L);
-        given(pushLimiter.canPush(RECEIVER_ID, TYPE)).willReturn(false);
+        givenNotificationsCreated(RECEIVER_ID);
+        given(pushLimiter.findAllowedReceiverIds(List.of(RECEIVER_ID), TYPE)).willReturn(Set.of());
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(notificationService).createTradeRecommendationNotification(RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(pushService, never()).sendTo(any(), any());
+        verify(notificationService).createTradeRecommendationNotifications(List.of(RECEIVER_ID), TRADE_ID, trade.getTitle());
+        verify(pushService, never()).sendToTokens(any(), any(), anyList());
     }
 
     @Test
     @DisplayName("한도 확인은 알림을 저장한 수신자별로 각각 한다")
     void notifyInterestedMembers_limitCheckedPerReceiver() {
         givenCandidates(RECEIVER_ID, 0.15, OTHER_RECEIVER_ID, 0.10);
-        givenNotificationCreated(RECEIVER_ID, 300L);
-        givenNotificationCreated(OTHER_RECEIVER_ID, 301L);
-        given(pushLimiter.canPush(RECEIVER_ID, TYPE)).willReturn(false);
-        given(pushLimiter.canPush(OTHER_RECEIVER_ID, TYPE)).willReturn(true);
-
+        givenNotificationsCreated(RECEIVER_ID, OTHER_RECEIVER_ID);
+        given(pushLimiter.findAllowedReceiverIds(List.of(RECEIVER_ID, OTHER_RECEIVER_ID), TYPE))
+                .willReturn(Set.of(OTHER_RECEIVER_ID));
+        given(pushService.loadTokensByMember(List.of(OTHER_RECEIVER_ID)))
+                .willReturn(Map.of(
+                        OTHER_RECEIVER_ID, List.of("token-3")));
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(pushService, never()).sendTo(eq(RECEIVER_ID), any());
-        verify(pushService).sendTo(eq(OTHER_RECEIVER_ID), any(PushMessage.class));
+        verify(pushService, never()).sendToTokens(eq(RECEIVER_ID), any(), anyList());
+        verify(pushService).sendToTokens(eq(OTHER_RECEIVER_ID), any(PushMessage.class), eq(List.of("token-3")));
     }
 
     @Test
     @DisplayName("푸시 발송이 실패해도 알림 처리는 계속되고 다음 후보도 처리한다")
     void notifyInterestedMembers_pushFailureDoesNotStopOthers() {
         givenCandidates(RECEIVER_ID, 0.15, OTHER_RECEIVER_ID, 0.10);
-        givenNotificationCreated(RECEIVER_ID, 300L);
-        givenNotificationCreated(OTHER_RECEIVER_ID, 301L);
-        given(pushLimiter.canPush(any(), eq(TYPE))).willReturn(true);
+        givenNotificationsCreated(RECEIVER_ID, OTHER_RECEIVER_ID);
+        given(pushLimiter.findAllowedReceiverIds(any(), eq(TYPE))).willReturn(Set.of(RECEIVER_ID, OTHER_RECEIVER_ID));
+        given(pushService.loadTokensByMember(List.of(RECEIVER_ID, OTHER_RECEIVER_ID)))
+                .willReturn(Map.of(
+                        RECEIVER_ID, List.of("token-2"),
+                        OTHER_RECEIVER_ID, List.of("token-3")));
+
         doThrow(new RuntimeException("push failure"))
-                .when(pushService).sendTo(eq(RECEIVER_ID), any(PushMessage.class));
+                .when(pushService)
+                .sendToTokens(eq(RECEIVER_ID), any(PushMessage.class), eq(List.of("token-2")));
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(notificationService).createTradeRecommendationNotification(OTHER_RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(pushService).sendTo(eq(OTHER_RECEIVER_ID), any(PushMessage.class));
+        verify(pushService).sendToTokens(eq(OTHER_RECEIVER_ID), any(PushMessage.class), eq(List.of("token-3")));
     }
 
     @Test
     @DisplayName("이미 등록된 추천 알림은 한도 확인도 푸시도 하지 않는다")
     void notifyInterestedMembers_duplicateNotification() {
         givenCandidates(RECEIVER_ID, 0.15);
-        given(notificationService.createTradeRecommendationNotification(
-                RECEIVER_ID, TRADE_ID, trade.getTitle())).willReturn(Optional.empty());
+        givenNotificationsCreated();
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(pushLimiter, never()).canPush(any(), any());
-        verify(pushService, never()).sendTo(any(), any());
+        verify(pushLimiter, never()).findAllowedReceiverIds(any(), any());
+        verify(pushService, never()).sendToTokens(any(), any(), anyList());
     }
 
     @Test
-    @DisplayName("동시 처리로 중복 저장이 막히면 푸시하지 않고 넘어간다")
-    void notifyInterestedMembers_concurrentDuplicate() {
-        givenCandidates(RECEIVER_ID, 0.15);
-        given(notificationService.createTradeRecommendationNotification(
-                RECEIVER_ID, TRADE_ID, trade.getTitle())).willThrow(new DataIntegrityViolationException("duplicate"));
-        given(notificationService.hasTradeRecommendationNotification(RECEIVER_ID, TRADE_ID)).willReturn(true);
+    @DisplayName("일부만 새로 저장되면 새로 저장된 회원에게만 푸시한다")
+    void notifyInterestedMembers_pushesOnlyNewlySaved() {
+        givenCandidates(RECEIVER_ID, 0.15, OTHER_RECEIVER_ID, 0.10);
+        givenNotificationsCreated(OTHER_RECEIVER_ID);
+        given(pushLimiter.findAllowedReceiverIds(List.of(OTHER_RECEIVER_ID), TYPE))
+                .willReturn(Set.of(OTHER_RECEIVER_ID));
+        given(pushService.loadTokensByMember(List.of(OTHER_RECEIVER_ID)))
+                .willReturn(Map.of(OTHER_RECEIVER_ID, List.of("token-3")));
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(pushLimiter, never()).canPush(any(), any());
-        verify(pushService, never()).sendTo(any(), any());
+        verify(pushService, never()).sendToTokens(eq(RECEIVER_ID), any(), anyList());
+        verify(pushService).sendToTokens(eq(OTHER_RECEIVER_ID), any(PushMessage.class), eq(List.of("token-3")));
     }
 
     @Test
-    @DisplayName("중복이 아닌 무결성 예외는 그대로 던진다")
-    void notifyInterestedMembers_otherIntegrityViolation() {
-        givenCandidates(RECEIVER_ID, 0.15);
-        given(notificationService.createTradeRecommendationNotification(
-                RECEIVER_ID, TRADE_ID, trade.getTitle())).willThrow(new DataIntegrityViolationException("other"));
-        given(notificationService.hasTradeRecommendationNotification(RECEIVER_ID, TRADE_ID)).willReturn(false);
+    @DisplayName("저장이 실패하면 아무에게도 푸시하지 않고 예외를 그대로 던진다")
+    void notifyInterestedMembers_saveFailure() {
+        givenCandidates(RECEIVER_ID, 0.15, OTHER_RECEIVER_ID, 0.10);
+        var failure = new DataIntegrityViolationException("other");
+        given(notificationService.createTradeRecommendationNotifications(any(), eq(TRADE_ID), eq(trade.getTitle())))
+                .willThrow(failure);
 
-        assertThatThrownBy(() -> service.notifyInterestedMembers(TRADE_ID))
-                .isInstanceOf(DataIntegrityViolationException.class);
-        verify(pushService, never()).sendTo(any(), any());
+        assertThatThrownBy(() -> service.notifyInterestedMembers(TRADE_ID)).isSameAs(failure);
+        verify(pushService, never()).sendToTokens(any(), any(), anyList());
     }
 
     @Test
     @DisplayName("차단 관계인 후보는 알림을 저장하지 않는다")
     void notifyInterestedMembers_blocked() {
         givenCandidates(RECEIVER_ID, 0.15);
-        given(memberBlockService.isBlockedBetween(RECEIVER_ID, AUTHOR_ID)).willReturn(true);
+        given(memberBlockService.findBlockedCandidateIds(AUTHOR_ID, List.of(RECEIVER_ID)))
+                .willReturn(Set.of(RECEIVER_ID));
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(notificationService, never()).createTradeRecommendationNotification(any(), any(), any());
-        verify(pushService, never()).sendTo(any(), any());
+        verify(notificationService, never()).createTradeRecommendationNotifications(any(), any(), any());
+        verify(pushService, never()).sendToTokens(any(), any(), anyList());
     }
 
     @Test
@@ -207,8 +223,8 @@ class TradeRecommendationNotificationServiceTest {
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(memberBlockService, never()).isBlockedBetween(any(), any());
-        verify(notificationService, never()).createTradeRecommendationNotification(any(), any(), any());
+        verify(memberBlockService).findBlockedCandidateIds(AUTHOR_ID, List.of());
+        verify(notificationService, never()).createTradeRecommendationNotifications(any(), any(), any());
     }
 
     @Test
@@ -216,17 +232,14 @@ class TradeRecommendationNotificationServiceTest {
     void notifyInterestedMembers_limitsSelectedCandidates() {
         ReflectionTestUtils.setField(service, "maxRecipients", 2);
         givenCandidates(RECEIVER_ID, 0.15, OTHER_RECEIVER_ID, 0.10, THIRD_RECEIVER_ID, 0.08);
-        givenNotificationCreated(RECEIVER_ID, 300L);
-        givenNotificationCreated(OTHER_RECEIVER_ID, 301L);
-        given(pushLimiter.canPush(any(), eq(TYPE))).willReturn(true);
+        givenNotificationsCreated(RECEIVER_ID, OTHER_RECEIVER_ID);
+        given(pushLimiter.findAllowedReceiverIds(any(), eq(TYPE))).willReturn(Set.of(RECEIVER_ID));
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(notificationService).createTradeRecommendationNotification(RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(notificationService).createTradeRecommendationNotification(OTHER_RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(notificationService, never()).createTradeRecommendationNotification(
-                THIRD_RECEIVER_ID, TRADE_ID, trade.getTitle());
-        verify(memberBlockService, never()).isBlockedBetween(THIRD_RECEIVER_ID, AUTHOR_ID);
+        verify(notificationService).createTradeRecommendationNotifications(
+                List.of(RECEIVER_ID, OTHER_RECEIVER_ID), TRADE_ID, trade.getTitle());
+        verify(memberBlockService).findBlockedCandidateIds(AUTHOR_ID, List.of(RECEIVER_ID, OTHER_RECEIVER_ID));
     }
 
     @Test
@@ -237,7 +250,41 @@ class TradeRecommendationNotificationServiceTest {
         service.notifyInterestedMembers(TRADE_ID);
 
         verify(tradeFavoriteMatcher, never()).findCandidates(TRADE_ID);
-        verify(notificationService, never()).createTradeRecommendationNotification(any(), any(), any());
+        verify(notificationService, never()).createTradeRecommendationNotifications(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("후보 100명 중 차단된 9명을 제외하고 후보 순서대로 저장과 푸시를 요청한다")
+    void notifyInterestedMembers_preservesRecipientOrder() {
+        List<Long> candidateIds = LongStream.rangeClosed(2, 101)
+                .boxed()
+                .toList();
+        List<Long> blockedIds = LongStream.iterate(10, id -> id + 11)
+                .limit(9)
+                .boxed()
+                .toList();
+        List<Long> expected = candidateIds.stream()
+                .filter(id -> !blockedIds.contains(id))
+                .toList();
+
+        given(tradeFavoriteMatcher.findCandidates(TRADE_ID)).willReturn(
+                candidateIds.stream()
+                        .map(id -> new TradeFavoriteCandidate(id, 0.15))
+                        .toList());
+        given(memberBlockService.findBlockedCandidateIds(AUTHOR_ID, candidateIds))
+                .willReturn(Set.copyOf(blockedIds));
+        givenNotificationsCreated(expected.toArray(Long[]::new));
+        given(pushLimiter.findAllowedReceiverIds(any(), eq(TYPE))).willReturn(new HashSet<>(expected));
+
+        service.notifyInterestedMembers(TRADE_ID);
+
+        verify(notificationService).createTradeRecommendationNotifications(expected, TRADE_ID, trade.getTitle());
+
+        var pushed = ArgumentCaptor.forClass(Long.class);
+        verify(pushService, times(91)).sendToTokens(pushed.capture(), any(PushMessage.class), anyList());
+        verify(pushService).loadTokensByMember(expected);
+
+        assertThat(pushed.getAllValues()).containsExactlyElementsOf(expected);
     }
 
     private void givenCandidates(final Object... memberIdAndScorePairs) {
@@ -249,15 +296,18 @@ class TradeRecommendationNotificationServiceTest {
         given(tradeFavoriteMatcher.findCandidates(TRADE_ID)).willReturn(candidates);
     }
 
-    private void givenNotificationCreated(final Long receiverId, final Long notificationId) {
-        NotificationInfo notification = NotificationInfo.builder()
-                .notificationId(notificationId)
-                .type(TYPE)
-                .title("관심 있을 만한 새 교환글")
-                .body("치이카와 신상품 교환")
-                .tradeId(TRADE_ID)
-                .build();
-        given(notificationService.createTradeRecommendationNotification(
-                receiverId, TRADE_ID, trade.getTitle())).willReturn(Optional.of(notification));
+    private void givenNotificationsCreated(final Long... receiverIds) {
+        Map<Long, NotificationInfo> created = new HashMap<>();
+        for (Long receiverId : receiverIds) {
+            created.put(receiverId, NotificationInfo.builder()
+                    .notificationId(receiverId + 1_000)
+                    .type(TYPE)
+                    .title("관심 있을 만한 새 교환글")
+                    .body("치이카와 신상품 교환")
+                    .tradeId(TRADE_ID)
+                    .build());
+        }
+        given(notificationService.createTradeRecommendationNotifications(
+                any(), eq(TRADE_ID), eq(trade.getTitle()))).willReturn(created);
     }
 }

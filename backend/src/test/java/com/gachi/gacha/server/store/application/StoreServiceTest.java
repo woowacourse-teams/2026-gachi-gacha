@@ -2,6 +2,7 @@ package com.gachi.gacha.server.store.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -11,6 +12,7 @@ import com.gachi.gacha.server.gacha.domain.exception.GachaNotFoundException;
 import com.gachi.gacha.server.store.application.dto.StoreDetailResult;
 import com.gachi.gacha.server.store.application.dto.StoreListResult;
 import com.gachi.gacha.server.store.application.dto.StoreNearbyResult;
+import com.gachi.gacha.server.store.application.dto.StoreSummaryInfo;
 import com.gachi.gacha.server.store.domain.Store;
 import com.gachi.gacha.server.store.domain.StoreDetail;
 import com.gachi.gacha.server.store.domain.StoreDetailJpaRepository;
@@ -338,6 +340,57 @@ class StoreServiceTest {
         void throwsWhenStoreNotFound() {
             assertThatThrownBy(() -> storeService.getStore(999L))
                     .isInstanceOf(StoreNotFoundException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("findStoresByIds")
+    class FindStoresByIds {
+
+        @Test
+        @DisplayName("요청한 ID의 매장 요약만 반환한다")
+        void returnsOnlyRequestedStoreSummaries() {
+            storeJpaRepository.save(createStore(
+                    "요청하지 않은 매장", SEOUL_CITY_HALL_LAT, SEOUL_CITY_HALL_LNG));
+            em.flush();
+            em.clear();
+
+            List<StoreSummaryInfo> result = storeService.findStoresByIds(
+                    List.of(nearStore.getId(), farStore.getId()));
+
+            assertThat(result)
+                    .extracting(
+                            StoreSummaryInfo::storeId,
+                            StoreSummaryInfo::name,
+                            StoreSummaryInfo::thumbnailUrl,
+                            StoreSummaryInfo::address
+                    )
+                    .containsExactlyInAnyOrder(
+                            tuple(nearStore.getId(), nearStore.getName(),
+                                    nearStore.getThumbnailUrl(), nearStore.getAddress()),
+                            tuple(farStore.getId(), farStore.getName(),
+                                    farStore.getThumbnailUrl(), farStore.getAddress())
+                    );
+        }
+
+        @Test
+        @DisplayName("존재하지 않는 ID가 섞여 있으면 존재하는 매장만 반환한다")
+        void skipsMissingStoreIds() {
+            List<StoreSummaryInfo> result = storeService.findStoresByIds(
+                    List.of(nearStore.getId(), Long.MAX_VALUE, farStore.getId()));
+
+            assertThat(result)
+                    .extracting(StoreSummaryInfo::storeId)
+                    .containsExactlyInAnyOrder(nearStore.getId(), farStore.getId());
+        }
+
+        @Test
+        @DisplayName("요청한 ID가 모두 존재하지 않으면 빈 리스트를 반환한다")
+        void returnsEmptyWhenNoIdsMatch() {
+            List<StoreSummaryInfo> result = storeService.findStoresByIds(
+                    List.of(Long.MAX_VALUE - 1, Long.MAX_VALUE));
+
+            assertThat(result).isEmpty();
         }
     }
 

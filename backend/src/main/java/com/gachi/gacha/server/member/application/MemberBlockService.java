@@ -11,6 +11,7 @@ import com.gachi.gacha.server.member.domain.exception.BlockedChatNotAllowedExcep
 import com.gachi.gacha.server.member.domain.exception.MemberNotFoundException;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -73,6 +74,13 @@ public class MemberBlockService {
         if (isBlockedBetween(memberId, otherMemberId)) {
             throw new BlockedChatNotAllowedException(ErrorCode.BLOCKED_CHAT_NOT_ALLOWED);
         }
+    }
+
+    public Set<Long> findBlockedCandidateIds(Long authorId, List<Long> candidateIds) {
+        if (candidateIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(memberBlockJpaRepository.findBlockedCandidateIds(authorId, candidateIds));
     }
 
     private void validateMemberExists(final Long memberId) {
