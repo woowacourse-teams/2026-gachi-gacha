@@ -61,7 +61,7 @@ public class TradeSearchService {
                 .fuzziness("AUTO")));
         boolQueryBuilder.should(s -> s.match(m -> m
                 .query(condition.keyword())
-                .field("categories^2")
+                .field("categories")
                 .analyzer("korean")
                 .boost(0.5f)));
         boolQueryBuilder.should(s -> s.match(m -> m
