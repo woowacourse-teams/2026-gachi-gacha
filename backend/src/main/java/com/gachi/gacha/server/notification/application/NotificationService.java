@@ -8,8 +8,12 @@ import com.gachi.gacha.server.notification.application.dto.NotificationPageInfo;
 import com.gachi.gacha.server.notification.domain.Notification;
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
 import com.gachi.gacha.server.notification.domain.NotificationType;
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +52,28 @@ public class NotificationService {
                 event.content()
         ));
         return NotificationInfo.from(notification);
+    }
+
+    /**
+     * 새로 저장된 추천 알림만 받는 회원 ID별로 반환한다. 이미 같은 글의 추천 알림이 있는 회원은 결과에 없다.
+     */
+    @Transactional
+    public Map<Long, NotificationInfo> createTradeRecommendationNotifications(
+            final Collection<Long> receiverIds,
+            final Long tradeId,
+            final String tradeTitle
+    ) {
+        if (receiverIds.isEmpty()) {
+            return Map.of();
+        }
+        return notificationJpaRepository.insertNewTradeRecommendations(
+                        receiverIds,
+                        tradeId,
+                        Notification.TRADE_RECOMMENDATION_ACTOR_NAME,
+                        Notification.toPreview(tradeTitle),
+                        LocalDateTime.now())
+                .stream()
+                .collect(Collectors.toMap(Notification::getReceiverId, NotificationInfo::from));
     }
 
     @Transactional

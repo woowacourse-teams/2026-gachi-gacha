@@ -33,6 +33,7 @@ import lombok.NoArgsConstructor;
 public class Notification extends BaseTimeEntity {
 
     private static final int MAX_PREVIEW_LENGTH = 100;
+    public static final String TRADE_RECOMMENDATION_ACTOR_NAME = "가치가챠";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -90,7 +91,7 @@ public class Notification extends BaseTimeEntity {
                 tradeId,
                 commentId,
                 actorName,
-                truncate(content)
+                toPreview(content)
         );
     }
 
@@ -104,8 +105,8 @@ public class Notification extends BaseTimeEntity {
                 NotificationType.TRADE_RECOMMENDATION,
                 tradeId,
                 null,
-                "가치가챠",
-                truncate(tradeTitle)
+                TRADE_RECOMMENDATION_ACTOR_NAME,
+                toPreview(tradeTitle)
         );
     }
 
@@ -113,7 +114,7 @@ public class Notification extends BaseTimeEntity {
         this.isRead = true;
     }
 
-    private static String truncate(final String content) {
+    public static String toPreview(final String content) {
         if (content.length() <= MAX_PREVIEW_LENGTH) {
             return content;
         }
