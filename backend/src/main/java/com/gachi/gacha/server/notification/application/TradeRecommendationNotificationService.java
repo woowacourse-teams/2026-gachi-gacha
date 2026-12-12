@@ -10,15 +10,12 @@ import com.gachi.gacha.server.trade.domain.Trade;
 import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
 import com.gachi.gacha.server.trade.domain.TradeStatus;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 /** 관심 신호 매칭 결과를 알림함에 저장하고, 새로 저장된 알림만 푸시한다. */
@@ -63,7 +60,6 @@ public class TradeRecommendationNotificationService {
     }
 
     private void alarm(final Long tradeId, final List<TradeFavoriteCandidate> candidates, final Trade trade) {
-        int notified = 0;
         int candidateLimit = Math.max(0, maxRecipients);
         List<TradeFavoriteCandidate> eligibleCandidates = candidates.stream()
                 .filter(candidate -> candidate.interestScore() >= minimumScore)
@@ -79,39 +75,21 @@ public class TradeRecommendationNotificationService {
                 .toList();
         Set<Long> blockedIds = memberBlockService.findBlockedCandidateIds(
                 trade.getMember().getId(), selectedIds);
-        List<SavedRecommendation> saved = new ArrayList<>();
-        for (TradeFavoriteCandidate candidate : selectedCandidates) {
-            Long receiverId = candidate.memberId();
-            if (blockedIds.contains(receiverId)) {
-                skipped++;
-                continue;
-            }
-            if (dryRun) {
-                log.info("교환글 추천 알림 드라이런 tradeId={} receiverId={} score={}",
-                        tradeId, receiverId, candidate.interestScore());
-                continue;
-            }
-            Optional<NotificationInfo> created;
-            try {
-                created = saveIfNew(receiverId, trade);
-            } catch (DataIntegrityViolationException saveFailure) {
-                try {
-                    pushSaved(trade.getId(), saved);
-                } catch (RuntimeException pushFailure) {
-                    saveFailure.addSuppressed(pushFailure);
-                }
-                throw saveFailure;
-            }
-            if (created.isPresent()) {
-                saved.add(new SavedRecommendation(candidate, created.get()));
-                notified++;
-            } else {
-                skipped++;
-            }
+        List<TradeFavoriteCandidate> targets = selectedCandidates.stream()
+                .filter(candidate -> !blockedIds.contains(candidate.memberId()))
+                .toList();
+        List<SavedRecommendation> saved = List.of();
+        if (dryRun) {
+            targets.forEach(target -> log.info("교환글 추천 알림 드라이런 tradeId={} receiverId={} score={}",
+                    tradeId, target.memberId(), target.interestScore()));
+            skipped += selectedCandidates.size() - targets.size();
+        } else {
+            saved = saveNew(targets, trade);
+            skipped += selectedCandidates.size() - saved.size();
         }
         log.info("교환글 추천 알림 처리 완료 tradeId={} candidates={} eligible={} selected={} capped={} notified={} skipped={} maxRecipients={} dryRun={}",
                 tradeId, candidates.size(), eligibleCandidates.size(), selectedCandidates.size(), capped,
-                notified, skipped, candidateLimit, dryRun);
+                saved.size(), skipped, candidateLimit, dryRun);
         pushSaved(trade.getId(), saved);
     }
 
@@ -121,17 +99,20 @@ public class TradeRecommendationNotificationService {
                 && !trade.getCreatedAt().isBefore(LocalDateTime.now().minusDays(maxAgeDays));
     }
 
-    private Optional<NotificationInfo> saveIfNew(Long receiverId, Trade trade) {
-        try {
-            return notificationService.createTradeRecommendationNotification(
-                    receiverId, trade.getId(), trade.getTitle());
-        } catch (DataIntegrityViolationException e) {
-            if (notificationService.hasTradeRecommendationNotification(receiverId, trade.getId())) {
-                log.debug("교환글 중복 추천 알림 생략 tradeId={} receiverId={}", trade.getId(), receiverId);
-                return Optional.empty();
-            }
-            throw e;
+    /** 추천 점수 순서를 유지하면서 새로 저장된 알림만 반환한다. */
+    private List<SavedRecommendation> saveNew(final List<TradeFavoriteCandidate> targets, final Trade trade) {
+        if (targets.isEmpty()) {
+            return List.of();
         }
+        List<Long> receiverIds = targets.stream()
+                .map(TradeFavoriteCandidate::memberId)
+                .toList();
+        Map<Long, NotificationInfo> created = notificationService.createTradeRecommendationNotifications(
+                receiverIds, trade.getId(), trade.getTitle());
+        return targets.stream()
+                .filter(target -> created.containsKey(target.memberId()))
+                .map(target -> new SavedRecommendation(target, created.get(target.memberId())))
+                .toList();
     }
 
     private void pushSaved(Long tradeId, List<SavedRecommendation> saved) {

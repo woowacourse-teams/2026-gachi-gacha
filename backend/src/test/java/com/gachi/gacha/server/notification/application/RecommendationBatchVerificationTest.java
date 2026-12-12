@@ -15,6 +15,7 @@ import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberBlock;
 import com.gachi.gacha.server.member.domain.MemberBlockJpaRepository;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
+import com.gachi.gacha.server.notification.application.dto.NotificationInfo;
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
 import com.gachi.gacha.server.notification.domain.NotificationType;
 import com.gachi.gacha.server.notification.domain.PushPlatform;
@@ -26,6 +27,7 @@ import com.gachi.gacha.server.trade.domain.TradeStatus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -129,33 +131,12 @@ public class RecommendationBatchVerificationTest {
         given(matcher.findCandidates(trade.getId())).willReturn(candidates);
         given(pushSender.send(anyList(), any(PushMessage.class))).willReturn(List.of());
 
-        List<String> baselineStatements = SqlCapture.record(() -> runBaseline(author.getId(), trade, candidates));
-        verifyOutcome(trade.getId(), expectedReceivers, expectedTokens, baselineStatements, true);
-
-        jdbcTemplate.update("DELETE FROM notification WHERE trade_id = ? AND type = ?", trade.getId(), TYPE.name());
-        clearInvocations(pushSender);
-
         List<String> statements = SqlCapture.record(() -> recommendationService.notifyInterestedMembers(trade.getId()));
-        verifyOutcome(trade.getId(), expectedReceivers, expectedTokens, statements, false);
-    }
-
-    private void runBaseline(Long authorId, Trade trade, List<TradeFavoriteCandidate> candidates) {
-        for (TradeFavoriteCandidate candidate : candidates) {
-            Long receiverId = candidate.memberId();
-            if (memberBlockService.isBlockedBetween(receiverId, authorId)) {
-                continue;
-            }
-            notificationService.createTradeRecommendationNotification(receiverId, trade.getId(), trade.getTitle())
-                    .ifPresent(notification -> {
-                        if (dailyPushLimiter.canPush(receiverId, TYPE)) {
-                            pushService.sendTo(receiverId, PushMessage.from(notification));
-                        }
-                    });
-        }
+        verifyOutcome(trade.getId(), expectedReceivers, expectedTokens, statements);
     }
 
     private void verifyOutcome(Long tradeId, List<Long> expectedReceivers, List<List<String>> expectedTokens,
-                               List<String> statements, boolean baseline) {
+                               List<String> statements) {
         int blockReads = countReads(statements, "member_block");
         int tokenReads = countReads(statements, "push_token");
         int dailyReads = (int) statements.stream()
@@ -163,13 +144,11 @@ public class RecommendationBatchVerificationTest {
                 .count();
         int inserts = (int) statements.stream().filter(sql -> sql.startsWith("insert into notification ")).count();
 
-        System.out.printf("recommendation-sql mode=%s block=%d daily-limit=%d token=%d read-total=%d inserts=%d%n",
-                baseline ? "baseline" : "batch",
-                blockReads, dailyReads, tokenReads, blockReads + dailyReads + tokenReads, inserts);
-        assertThat(blockReads).as("차단 조회").isEqualTo(baseline ? 100 : 1);
-        assertThat(dailyReads).as("일일 한도 조회").isEqualTo(baseline ? 91 : 1);
-        assertThat(tokenReads).as("푸시 토큰 조회").isEqualTo(baseline ? 91 : 1);
-        assertThat(inserts).as("알림 저장").isEqualTo(91);
+        assertThat(blockReads).as("차단 조회").isEqualTo(1);
+        assertThat(inserts).as("중복 확인과 알림 저장").isEqualTo(1);
+        assertThat(dailyReads).as("일일 한도 조회").isEqualTo(1);
+        assertThat(tokenReads).as("푸시 토큰 조회").isEqualTo(1);
+        assertThat(statements).as("글 조회를 포함한 전체 SQL").hasSizeLessThanOrEqualTo(5);
 
         assertThat(jdbcTemplate.queryForList(
                 "SELECT receiver_id FROM notification WHERE trade_id = ? AND type = ? ORDER BY id",
@@ -184,8 +163,8 @@ public class RecommendationBatchVerificationTest {
     void concurrentThirdAndFourthNotificationsAreCountedAfterBothCommit() throws Exception {
         Long receiverId = members.save(Member.builder().nickname("limit-race").build()).getId();
         try {
-            assertThat(notificationService.createTradeRecommendationNotification(receiverId, 101L, "첫째")).isPresent();
-            assertThat(notificationService.createTradeRecommendationNotification(receiverId, 102L, "둘째")).isPresent();
+            assertThat(createOne(receiverId, 101L, "첫째")).isPresent();
+            assertThat(createOne(receiverId, 102L, "둘째")).isPresent();
 
             var bothCommitted = new CyclicBarrier(2);
             try (var executor = Executors.newFixedThreadPool(2)) {
@@ -205,11 +184,16 @@ public class RecommendationBatchVerificationTest {
 
     private Callable<Set<Long>> saveThenCheck(Long receiverId, Long tradeId, CyclicBarrier bothCommitted) {
         return () -> {
-            assertThat(notificationService.createTradeRecommendationNotification(receiverId, tradeId, "동시 추천"))
-                    .isPresent();
+            assertThat(createOne(receiverId, tradeId, "동시 추천")).isPresent();
             bothCommitted.await(10, TimeUnit.SECONDS);
             return dailyPushLimiter.findAllowedReceiverIds(List.of(receiverId), TYPE);
         };
+    }
+
+    private Optional<NotificationInfo> createOne(Long receiverId, Long tradeId, String title) {
+        return Optional.ofNullable(notificationService
+                .createTradeRecommendationNotifications(List.of(receiverId), tradeId, title)
+                .get(receiverId));
     }
 
     private static int countReads(List<String> statements, String table) {

@@ -7,12 +7,10 @@ import com.gachi.gacha.server.notification.application.dto.NotificationInfo;
 import com.gachi.gacha.server.notification.application.dto.NotificationPageInfo;
 import com.gachi.gacha.server.notification.domain.Notification;
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
-import com.gachi.gacha.server.notification.domain.NotificationType;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -74,24 +72,6 @@ public class NotificationService {
                         LocalDateTime.now())
                 .stream()
                 .collect(Collectors.toMap(Notification::getReceiverId, NotificationInfo::from));
-    }
-
-    @Transactional
-    public Optional<NotificationInfo> createTradeRecommendationNotification(
-            final Long receiverId,
-            final Long tradeId,
-            final String tradeTitle
-    ) {
-        if (hasTradeRecommendationNotification(receiverId, tradeId)) {
-            return Optional.empty();
-        }
-        Notification notification = notificationJpaRepository.saveAndFlush(
-                Notification.ofTradeRecommendation(receiverId, tradeId, tradeTitle));
-        return Optional.of(NotificationInfo.from(notification));
-    }
-
-    public boolean hasTradeRecommendationNotification(final Long receiverId, final Long tradeId) {
-        return notificationJpaRepository.existsByReceiverIdAndTradeIdAndType(receiverId, tradeId, NotificationType.TRADE_RECOMMENDATION);
     }
 
     public long getUnreadCount(final Long memberId) {

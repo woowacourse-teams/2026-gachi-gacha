@@ -71,8 +71,6 @@ public interface NotificationJpaRepository extends JpaRepository<Notification, L
 
     Optional<Notification> findByIdAndReceiverId(final Long id, final Long receiverId);
 
-    boolean existsByReceiverIdAndTradeIdAndType(final Long receiverId, final Long tradeId, final NotificationType type);
-
     @Modifying(clearAutomatically = true)
     @Query("""
             UPDATE Notification notification
