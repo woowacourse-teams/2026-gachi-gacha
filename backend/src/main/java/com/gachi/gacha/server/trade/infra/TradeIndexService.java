@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -34,8 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class TradeIndexService {
-
-    private static final int BATCH_SIZE = 500;
 
     private final ElasticsearchClient esClient;
     private final TradeJpaRepository tradeJpaRepository;
@@ -116,20 +113,6 @@ public class TradeIndexService {
     private boolean isVersionConflict(final BulkResponseItem item) {
         return versionedWritesEnabled && item.status() == HttpStatus.CONFLICT.value()
                 && "version_conflict_engine_exception".equals(item.error().type());
-    }
-
-    public void reindexAll() throws IOException {
-        long lastId = 0;
-        while (true) {
-            List<Long> ids = versionedWritesEnabled
-                    ? tradeJpaRepository.findIdsAfterIncludingDeleted(lastId, BATCH_SIZE)
-                    : tradeJpaRepository.findIdsAfter(lastId, PageRequest.of(0, BATCH_SIZE));
-            if (ids.isEmpty()) {
-                return;
-            }
-            indexAll(ids);
-            lastId = ids.getLast();
-        }
     }
 
     private Map<Long, String> findThumbnails(final List<Long> tradeIds) {
