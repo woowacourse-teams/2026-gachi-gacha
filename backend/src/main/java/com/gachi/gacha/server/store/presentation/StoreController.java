@@ -1,6 +1,9 @@
 package com.gachi.gacha.server.store.presentation;
 
+import com.gachi.gacha.server.common.auth.resolver.Auth;
+import com.gachi.gacha.server.common.config.SwaggerConfig;
 import com.gachi.gacha.server.common.domain.dto.BaseResponse;
+import com.gachi.gacha.server.favorite.store.application.StoreFavoriteService;
 import com.gachi.gacha.server.store.application.StoreService;
 import com.gachi.gacha.server.store.application.dto.StoreDetailResult;
 import com.gachi.gacha.server.store.application.dto.StoreListResult;
@@ -13,6 +16,7 @@ import com.gachi.gacha.server.usecase.application.StoreGachaService;
 import com.gachi.gacha.server.usecase.application.dto.GachaSummaryInfo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -34,6 +38,7 @@ public class StoreController {
 
     private final StoreService storeService;
     private final StoreGachaService storeGachaService;
+    private final StoreFavoriteService storeFavoriteService;
 
     @Operation(summary = "주변 매장 조회")
     @GetMapping("/nearby")
@@ -71,13 +76,19 @@ public class StoreController {
         return BaseResponse.ok(stores.map(StoreListResponse::from));
     }
 
-    @Operation(summary = "매장 상세 조회")
+    @Operation(
+            summary = "매장 상세 조회 (로그인은 선택)",
+            description = "로그인하면 내가 찜한 매장에 favorite=true 가 표시된다."
+    )
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @GetMapping("/{storeId}")
     public BaseResponse<StoreDetailResponse> readStore(
+            @Auth(required = false) final Long memberId,
             @Parameter(description = "매장 ID", example = "1") @PathVariable final Long storeId
     ) {
         StoreDetailResult result = storeService.getStore(storeId);
-        return BaseResponse.ok(StoreDetailResponse.from(result));
+        boolean favorite = storeFavoriteService.isFavorite(memberId, storeId);
+        return BaseResponse.ok(StoreDetailResponse.of(result, favorite));
     }
 
     @Operation(summary = "매장 보유 가챠 목록 조회")
