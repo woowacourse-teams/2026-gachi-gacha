@@ -76,7 +76,7 @@ elasticsearch:
   schedule:
     reconcile-cron: ${ELASTIC_TRADE_RECONCILE_CRON:0 0 9 * * *}
     reconcile-zone: ${ELASTIC_TRADE_RECONCILE_ZONE:Asia/Seoul}
-    sync-fixed-delay: ${ELASTIC_TRADE_SYNC_FIXED_DELAY:PT5M}
+    sync-fixed-delay: ${ELASTIC_TRADE_SYNC_FIXED_DELAY:PT1M}
     sync-initial-delay: ${ELASTIC_TRADE_SYNC_INITIAL_DELAY:PT1M}
     inference-fixed-delay: ${ELASTIC_TRADE_INFERENCE_FIXED_DELAY:PT5M}
     inference-initial-delay: ${ELASTIC_TRADE_INFERENCE_INITIAL_DELAY:PT1M}
