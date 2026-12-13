@@ -1,6 +1,7 @@
 package com.gachi.gacha.server.favorite.signal.application.event;
 
 import com.gachi.gacha.server.favorite.signal.application.FavoriteSignalService;
+import com.gachi.gacha.server.favorite.signal.infra.FavoriteSignalExecutorConfig;
 import com.gachi.gacha.server.favorite.trade.application.event.TradeFavoriteChangedEvent;
 import com.gachi.gacha.server.favorite.gacha.application.event.GachaFavoriteChangedEvent;
 import com.gachi.gacha.server.favorite.store.application.event.StoreFavoriteChangedEvent;
@@ -18,25 +19,25 @@ public class FavoriteSignalEventListener {
     private final FavoriteSignalService favoriteSignalService;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Async
+    @Async(FavoriteSignalExecutorConfig.EXECUTOR_NAME)
     public void handleTradeFavoriteChangedEvent(final TradeFavoriteChangedEvent event) {
         favoriteSignalService.rebuildForTradeFavorite(event.memberId(), event.tradeId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Async
+    @Async(FavoriteSignalExecutorConfig.EXECUTOR_NAME)
     public void handleGachaFavoriteChangedEvent(final GachaFavoriteChangedEvent event) {
         favoriteSignalService.rebuildForGachaFavorite(event.memberId(), event.gachaId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Async
+    @Async(FavoriteSignalExecutorConfig.EXECUTOR_NAME)
     public void handleStoreFavoriteChangedEvent(final StoreFavoriteChangedEvent event) {
         favoriteSignalService.rebuildForStoreFavorite(event.memberId(), event.storeId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Async
+    @Async(FavoriteSignalExecutorConfig.EXECUTOR_NAME)
     public void handleTradeInferenceCompletedEvent(final TradeInferenceCompletedEvent event) {
         favoriteSignalService.rebuildForTrade(event.tradeId());
     }
