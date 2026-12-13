@@ -93,7 +93,7 @@ public class TradeController {
                 .buildAndExpand(tradeInfo.tradeId())
                 .toUri();
 
-        return BaseResponse.created(location, TradeResponse.of(tradeInfo, 0));
+        return BaseResponse.created(location, TradeResponse.of(tradeInfo, 0, false));
     }
 
     @Operation(
@@ -140,7 +140,8 @@ public class TradeController {
 
     @Operation(
             summary = "교환 게시글 상세 조회 (로그인은 선택)",
-            description = "내가 차단한 회원의 게시글이면 없는 게시글과 같이 404/TE001을 반환한다."
+            description = "내가 차단한 회원의 게시글이면 없는 게시글과 같이 404/TE001을 반환한다. "
+                    + "로그인하면 내가 찜한 게시글에 favorite=true 가 표시된다."
     )
     @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @GetMapping("/{tradeId}")
@@ -149,8 +150,9 @@ public class TradeController {
             @Parameter(description = "교환 게시글 ID", example = "1") @PathVariable final Long tradeId
     ) {
         TradeDetailInfo detail = tradeCommentService.findTradeDetail(memberId, tradeId);
+        boolean favorite = tradeFavoriteService.isFavorite(memberId, tradeId);
 
-        return BaseResponse.ok(TradeResponse.of(detail.trade(), detail.commentCount()));
+        return BaseResponse.ok(TradeResponse.of(detail.trade(), detail.commentCount(), favorite));
     }
 
     /**
@@ -179,7 +181,8 @@ public class TradeController {
         TradeInfo tradeInfo = tradeService.updateTrade(memberId, tradeId, request.toCommand(), images);
 
         long commentCount = tradeCommentService.countComments(memberId, tradeId);
-        return BaseResponse.updated(TradeResponse.of(tradeInfo, commentCount));
+        boolean favorite = tradeFavoriteService.isFavorite(memberId, tradeId);
+        return BaseResponse.updated(TradeResponse.of(tradeInfo, commentCount, favorite));
     }
 
     @Operation(summary = "교환 게시글 상태 변경")
@@ -193,7 +196,8 @@ public class TradeController {
         TradeInfo tradeInfo = tradeService.changeStatus(memberId, tradeId, request.status());
 
         long commentCount = tradeCommentService.countComments(memberId, tradeId);
-        return BaseResponse.updated(TradeResponse.of(tradeInfo, commentCount));
+        boolean favorite = tradeFavoriteService.isFavorite(memberId, tradeId);
+        return BaseResponse.updated(TradeResponse.of(tradeInfo, commentCount, favorite));
     }
 
     @Operation(summary = "교환 게시글 삭제")
