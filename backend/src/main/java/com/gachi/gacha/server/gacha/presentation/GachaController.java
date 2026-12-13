@@ -1,17 +1,22 @@
 package com.gachi.gacha.server.gacha.presentation;
 
+import com.gachi.gacha.server.common.auth.resolver.Auth;
+import com.gachi.gacha.server.common.config.SwaggerConfig;
 import com.gachi.gacha.server.common.domain.dto.BaseResponse;
+import com.gachi.gacha.server.favorite.gacha.application.GachaFavoriteService;
 import com.gachi.gacha.server.gacha.application.GachaSearchService;
 import com.gachi.gacha.server.gacha.application.GachaService;
 import com.gachi.gacha.server.gacha.application.dto.GachaDocument;
 import com.gachi.gacha.server.gacha.application.dto.GachaInfo;
 import com.gachi.gacha.server.gacha.application.dto.GachaSearchCondition;
 import com.gachi.gacha.server.gacha.application.dto.GachaWithStoreCountInfo;
+import com.gachi.gacha.server.gacha.presentation.dto.GachaDetailResponse;
 import com.gachi.gacha.server.gacha.presentation.dto.GachaResponse;
 import com.gachi.gacha.server.gacha.presentation.dto.GachaWithStoreCountResponse;
 import com.gachi.gacha.server.common.infra.elastic.dto.SearchResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
 import java.util.List;
@@ -35,6 +40,7 @@ public class GachaController {
 
     private final GachaService gachaService;
     private final GachaSearchService gachaSearchService;
+    private final GachaFavoriteService gachaFavoriteService;
 
     @Operation(summary = "가챠 목록 조회")
     @GetMapping(params = {"!categoryIds"})
@@ -64,13 +70,19 @@ public class GachaController {
         return BaseResponse.ok(gachas.map(GachaWithStoreCountResponse::from));
     }
 
-    @Operation(summary = "가챠 상세 조회")
+    @Operation(
+            summary = "가챠 상세 조회 (로그인은 선택)",
+            description = "로그인하면 내가 찜한 가챠에 favorite=true 가 표시된다."
+    )
+    @SecurityRequirement(name = SwaggerConfig.BEARER_AUTH)
     @GetMapping("/{gachaId}")
-    public BaseResponse<GachaResponse> readGacha(
+    public BaseResponse<GachaDetailResponse> readGacha(
+            @Auth(required = false) final Long memberId,
             @Parameter(description = "가챠 ID", example = "1") @PathVariable final Long gachaId
     ) {
         GachaInfo gachaInfo = gachaService.findGachaById(gachaId);
-        return BaseResponse.ok(GachaResponse.from(gachaInfo));
+        boolean favorite = gachaFavoriteService.isFavorite(memberId, gachaId);
+        return BaseResponse.ok(GachaDetailResponse.of(gachaInfo, favorite));
     }
 
     @Operation(summary = "가챠 검색")
