@@ -99,7 +99,8 @@ public enum ErrorCode {
     APPLE_SERVER_ERROR(HttpStatus.BAD_GATEWAY, "APE03", "애플 서버와 통신에 실패했습니다."),
 
     //elastic search
-    ELASTICSEARCH_INDEX_FAILED(HttpStatus.BAD_GATEWAY, "ES001", "검색 색인 처리에 실패했습니다.")
+    ELASTICSEARCH_INDEX_FAILED(HttpStatus.BAD_GATEWAY, "ES001", "검색 색인 처리에 실패했습니다."),
+    SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "ES002", "지금은 검색을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.")
     ;
 
     private final HttpStatus status;
