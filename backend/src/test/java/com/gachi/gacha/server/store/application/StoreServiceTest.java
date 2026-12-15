@@ -20,11 +20,12 @@ import com.gachi.gacha.server.store.domain.StoreImage;
 import com.gachi.gacha.server.store.domain.StoreImageJpaRepository;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository;
 import com.gachi.gacha.server.store.domain.exception.InvalidNearbyRequestException;
+import com.gachi.gacha.server.store.domain.exception.StoreIdCountExceededException;
 import com.gachi.gacha.server.store.domain.exception.StoreNotFoundException;
 import com.gachi.gacha.server.usecase.domain.StoreGacha;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceException;
 import java.util.List;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -409,6 +410,27 @@ class StoreServiceTest {
                     List.of(Long.MAX_VALUE - 1, Long.MAX_VALUE));
 
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("매장 ID를 50개까지 조회한다")
+        void acceptsMaxStoreIdCount() {
+            List<Long> storeIds = LongStream.range(0, 50)
+                    .mapToObj(i -> i == 0 ? nearStore.getId() : Long.MAX_VALUE - i)
+                    .toList();
+
+            assertThat(storeService.findStoresByIds(storeIds))
+                    .extracting(StoreSummaryInfo::storeId)
+                    .containsExactly(nearStore.getId());
+        }
+
+        @Test
+        @DisplayName("매장 ID가 50개를 넘으면 예외가 발생한다")
+        void rejectsTooManyStoreIds() {
+            List<Long> storeIds = LongStream.rangeClosed(1, 51).boxed().toList();
+
+            assertThatThrownBy(() -> storeService.findStoresByIds(storeIds))
+                    .isInstanceOf(StoreIdCountExceededException.class);
         }
     }
 
