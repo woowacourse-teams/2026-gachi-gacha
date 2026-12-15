@@ -74,7 +74,7 @@ public class StoreService {
 
         Page<Store> stores = storeJpaRepository.findAll(pageable);
         Map<Long, StoreDetail> storeDetails = findStoreDetails(stores);
-        Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores);
+        Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores.getContent());
 
         return stores.map(store -> StoreListResult.of(
                 store,
@@ -100,7 +100,7 @@ public class StoreService {
                 .collect(Collectors.toMap(StoreDetail::getId, storeDetail -> storeDetail));
     }
 
-    private Map<Long, String> findRepresentativeImageUrls(final Page<Store> stores) {
+    private Map<Long, String> findRepresentativeImageUrls(final List<Store> stores) {
         List<Long> storeIds = stores.stream()
                 .map(Store::getId)
                 .toList();
