@@ -374,6 +374,24 @@ class StoreServiceTest {
         }
 
         @Test
+        @DisplayName("매장 썸네일이 없으면 첫 번째 매장 사진을 대표 이미지로 반환한다")
+        void returnsFirstStoreImageWhenThumbnailIsMissing() {
+            Store storeWithoutThumbnail = storeJpaRepository.save(createStore(
+                    "대표 이미지 없는 매장", SEOUL_CITY_HALL_LAT, SEOUL_CITY_HALL_LNG, null));
+            storeImageJpaRepository.save(createStoreImage(storeWithoutThumbnail, "https://example.com/first.png"));
+            storeImageJpaRepository.save(createStoreImage(storeWithoutThumbnail, "https://example.com/second.png"));
+            em.flush();
+            em.clear();
+
+            List<StoreSummaryInfo> result = storeService.findStoresByIds(
+                    List.of(storeWithoutThumbnail.getId()));
+
+            assertThat(result)
+                    .extracting(StoreSummaryInfo::thumbnailUrl)
+                    .containsExactly("https://example.com/first.png");
+        }
+
+        @Test
         @DisplayName("존재하지 않는 ID가 섞여 있으면 존재하는 매장만 반환한다")
         void skipsMissingStoreIds() {
             List<StoreSummaryInfo> result = storeService.findStoresByIds(
