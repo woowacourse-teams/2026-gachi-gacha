@@ -10,11 +10,11 @@ public record StoreSummaryInfo(
         String thumbnailUrl,
         String address
 ) {
-    public static StoreSummaryInfo from(Store store) {
+    public static StoreSummaryInfo of(final Store store, final String thumbnailUrl) {
         return StoreSummaryInfo.builder()
                 .storeId(store.getId())
                 .name(store.getName())
-                .thumbnailUrl(store.getThumbnailUrl())
+                .thumbnailUrl(thumbnailUrl)
                 .address(store.getAddress())
                 .build();
     }

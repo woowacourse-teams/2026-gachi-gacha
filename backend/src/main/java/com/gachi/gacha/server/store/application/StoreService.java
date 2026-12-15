@@ -181,10 +181,12 @@ public class StoreService {
         return StoreNearbyResult.of(latitude, longitude, radius, storeInfos);
     }
 
-    public List<StoreSummaryInfo> findStoresByIds(List<Long> storeIds) {
-        return storeJpaRepository.findAllById(storeIds)
-                .stream()
-                .map(StoreSummaryInfo::from)
+    public List<StoreSummaryInfo> findStoresByIds(final List<Long> storeIds) {
+        List<Store> stores = storeJpaRepository.findAllById(storeIds);
+        Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores);
+
+        return stores.stream()
+                .map(store -> StoreSummaryInfo.of(store, getThumbnailUrl(store, representativeImageUrls)))
                 .toList();
     }
 }
