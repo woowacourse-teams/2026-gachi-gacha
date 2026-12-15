@@ -16,6 +16,7 @@ import com.gachi.gacha.server.store.domain.StoreImageJpaRepository;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository.StoreWithDistance;
 import com.gachi.gacha.server.store.domain.exception.InvalidNearbyRequestException;
+import com.gachi.gacha.server.store.domain.exception.StoreIdCountExceededException;
 import com.gachi.gacha.server.store.domain.exception.StoreNotFoundException;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ public class StoreService {
 
     private static final int MIN_SEARCH_RADIUS = 100;
     private static final int MAX_SEARCH_RADIUS = 20_000;
+    private static final int MAX_STORE_ID_COUNT = 50;
 
     private final GachaService gachaService;
     private final StoreJpaRepository storeJpaRepository;
@@ -138,6 +140,12 @@ public class StoreService {
         }
     }
 
+    private void validateStoreIdCount(final List<Long> storeIds) {
+        if (storeIds.size() > MAX_STORE_ID_COUNT) {
+            throw new StoreIdCountExceededException();
+        }
+    }
+
     private void validateNearbyRequest(
             final Double latitude,
             final Double longitude,
@@ -182,6 +190,8 @@ public class StoreService {
     }
 
     public List<StoreSummaryInfo> findStoresByIds(final List<Long> storeIds) {
+        validateStoreIdCount(storeIds);
+
         List<Store> stores = storeJpaRepository.findAllById(storeIds);
         Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores);
 
