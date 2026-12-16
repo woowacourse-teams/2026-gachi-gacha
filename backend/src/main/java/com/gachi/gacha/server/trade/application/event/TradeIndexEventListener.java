@@ -1,6 +1,6 @@
 package com.gachi.gacha.server.trade.application.event;
 
-import com.gachi.gacha.server.trade.infra.TradeIndexService;
+import com.gachi.gacha.server.trade.infra.TradeIndexFacade;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +17,7 @@ public class TradeIndexEventListener {
     private static final long BACKOFF_MS = 500L;
     private static final int MAX_ATTEMPTS = 3;
 
-    private final TradeIndexService indexService;
+    private final TradeIndexFacade indexFacade;
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -39,7 +39,7 @@ public class TradeIndexEventListener {
 
     private boolean tryIndex(final List<Long> chunk, final int attempt) {
         try {
-            indexService.indexAll(chunk);
+            indexFacade.indexAll(chunk);
             return true;
         } catch (Exception ex) {
             log.warn("ES 동기화 실패 attempt={} ids={}", attempt, chunk, ex);

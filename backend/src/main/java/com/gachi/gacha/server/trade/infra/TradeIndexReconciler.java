@@ -34,7 +34,7 @@ public class TradeIndexReconciler {
     private volatile LocalDateTime lastSyncedAt;
 
     private final ElasticsearchClient esClient;
-    private final TradeIndexService tradeIndexService;
+    private final TradeIndexFacade tradeIndexFacade;
     private final TradeJpaRepository tradeJpaRepository;
 
     @Value("${elasticsearch.index.trade}")
@@ -42,7 +42,7 @@ public class TradeIndexReconciler {
 
     public void reconcile() {
         LocalDateTime startedAt = LocalDateTime.now();
-        boolean versionedWrites = tradeIndexService.isVersionedWritesEnabled();
+        boolean versionedWrites = tradeIndexFacade.isVersionedWritesEnabled();
         long lastId = 0L;
         int indexed = 0;
         int deleted = 0;
@@ -59,7 +59,7 @@ public class TradeIndexReconciler {
             long batchMax = ids.get(ids.size() - 1);
             batchNo++;
             try {
-                tradeIndexService.indexAll(ids);                              // DB → ES 덮어쓰기
+                tradeIndexFacade.indexAll(ids);                              // DB → ES 덮어쓰기
                 indexed += ids.size();
                 if (!versionedWrites) {
                     deleted += deleteOrphans(lastId, batchMax, Set.copyOf(ids));
@@ -121,7 +121,7 @@ public class TradeIndexReconciler {
         for (int i = 0; i < ids.size(); i += BATCH_SIZE) {
             List<Long> batch = ids.subList(i, Math.min(i + BATCH_SIZE, ids.size()));
             try {
-                tradeIndexService.indexAll(batch);
+                tradeIndexFacade.indexAll(batch);
                 synced += batch.size();
             } catch (Exception e) {
                 failedBatches++;

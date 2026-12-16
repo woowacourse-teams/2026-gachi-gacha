@@ -25,7 +25,7 @@ public class TradeIndexInitializer {
     @Value("${elasticsearch.index.trade}")
     private String INDEX;
 
-    private final TradeIndexService indexService;
+    private final TradeIndexFacade indexFacade;
     private final ElasticsearchClient esClient;
     private final TradeJpaRepository tradeJpaRepository;
 
@@ -71,13 +71,13 @@ public class TradeIndexInitializer {
             if (ids.isEmpty()) {
                 return;
             }
-            indexService.indexAll(ids);
+            indexFacade.indexAll(ids);
             lastId = ids.getLast();
         }
     }
 
     private List<Long> findNextIds(final long lastId) {
-        if (indexService.isVersionedWritesEnabled()) {
+        if (indexFacade.isVersionedWritesEnabled()) {
             return tradeJpaRepository.findIdsAfterIncludingDeleted(lastId, BATCH_SIZE);
         }
         return tradeJpaRepository.findIdsAfter(lastId, PageRequest.of(0, BATCH_SIZE));

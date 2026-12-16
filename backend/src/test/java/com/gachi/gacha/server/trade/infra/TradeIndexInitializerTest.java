@@ -33,9 +33,9 @@ class TradeIndexInitializerTest {
 
     private final ElasticsearchClient esClient = mock(ElasticsearchClient.class);
     private final ElasticsearchIndicesClient indices = mock(ElasticsearchIndicesClient.class);
-    private final TradeIndexService indexService = mock(TradeIndexService.class);
+    private final TradeIndexFacade indexFacade = mock(TradeIndexFacade.class);
     private final TradeJpaRepository trades = mock(TradeJpaRepository.class);
-    private final TradeIndexInitializer initializer = new TradeIndexInitializer(indexService, esClient, trades);
+    private final TradeIndexInitializer initializer = new TradeIndexInitializer(indexFacade, esClient, trades);
 
     @BeforeEach
     void setUp() throws IOException {
@@ -52,33 +52,33 @@ class TradeIndexInitializerTest {
     void indexesEachBatchThroughTheTransactionalService() throws IOException {
         initializer.initialize();
 
-        InOrder order = inOrder(indexService);
-        order.verify(indexService).indexAll(List.of(1L, 2L));
-        order.verify(indexService).indexAll(List.of(3L));
+        InOrder order = inOrder(indexFacade);
+        order.verify(indexFacade).indexAll(List.of(1L, 2L));
+        order.verify(indexFacade).indexAll(List.of(3L));
         verifyIndexDeleted(false);
     }
 
     @Test
     @DisplayName("버전 색인을 사용하면 삭제된 거래도 전체 색인 대상에 포함한다")
     void includesDeletedTradesWhenVersionedWritesAreEnabled() throws IOException {
-        when(indexService.isVersionedWritesEnabled()).thenReturn(true);
+        when(indexFacade.isVersionedWritesEnabled()).thenReturn(true);
         when(trades.findIdsAfterIncludingDeleted(0L, 500)).thenReturn(List.of(1L, 2L));
         when(trades.findIdsAfterIncludingDeleted(2L, 500)).thenReturn(List.of());
 
         initializer.initialize();
 
-        verify(indexService).indexAll(List.of(1L, 2L));
+        verify(indexFacade).indexAll(List.of(1L, 2L));
         verify(trades, never()).findIdsAfter(any(Long.class), any(Pageable.class));
     }
 
     @Test
     @DisplayName("중간 배치가 실패하면 멈추고 만들던 인덱스를 삭제한다")
     void deletesTheIndexWhenABatchFails() throws IOException {
-        doThrow(new IOException("bulk 실패")).when(indexService).indexAll(List.of(1L, 2L));
+        doThrow(new IOException("bulk 실패")).when(indexFacade).indexAll(List.of(1L, 2L));
 
         initializer.initialize();
 
-        verify(indexService, never()).indexAll(List.of(3L));
+        verify(indexFacade, never()).indexAll(List.of(3L));
         verifyIndexDeleted(true);
     }
 
@@ -89,7 +89,7 @@ class TradeIndexInitializerTest {
 
         initializer.initialize();
 
-        verify(indexService, never()).indexAll(anyList());
+        verify(indexFacade, never()).indexAll(anyList());
     }
 
     private void stubIndexExists(final boolean exists) throws IOException {

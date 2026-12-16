@@ -31,18 +31,21 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
-class TradeIndexServiceTest {
+class TradeIndexFacadeTest {
 
     private static final String INDEX = "trades";
 
     private final ElasticsearchClient esClient = mock(ElasticsearchClient.class);
     private final TradeJpaRepository trades = mock(TradeJpaRepository.class);
     private final TradeImageJpaRepository images = mock(TradeImageJpaRepository.class);
-    private final TradeIndexService indexer = new TradeIndexService(esClient, trades, images);
+    private final TradeIndexOperationReader operationReader = new TradeIndexOperationReader(trades, images);
+    private final TradeIndexWriter indexWriter = new TradeIndexWriter(esClient);
+    private final TradeIndexFacade indexer = new TradeIndexFacade(operationReader, indexWriter);
 
     @BeforeEach
     void configureIndex() throws IOException {
-        ReflectionTestUtils.setField(indexer, "INDEX", INDEX);
+        ReflectionTestUtils.setField(indexWriter, "INDEX", INDEX);
+        ReflectionTestUtils.setField(operationReader, "INDEX", INDEX);
         when(esClient.bulk(any(BulkRequest.class))).thenReturn(mock(BulkResponse.class));
     }
 
@@ -64,7 +67,7 @@ class TradeIndexServiceTest {
     @Test
     @DisplayName("하나의 인덱스에 활성 거래와 삭제 표시를 각각 DB 버전으로 기록한다")
     void writesVersionedDocumentsAndDeletionMarkers() throws IOException {
-        ReflectionTestUtils.setField(indexer, "versionedWritesEnabled", true);
+        ReflectionTestUtils.setField(operationReader, "versionedWritesEnabled", true);
         when(trades.findByIdsWithCategories(List.of(1L, 2L))).thenReturn(List.of(activeTrade()));
         DeletedSearchRevision deleted = mock(DeletedSearchRevision.class);
         when(deleted.getId()).thenReturn(2L);
@@ -84,7 +87,7 @@ class TradeIndexServiceTest {
     @Test
     @DisplayName("이전 외부 버전의 충돌은 허용하고 다른 bulk 실패는 보고한다")
     void ignoresOnlyExpectedVersionConflicts() throws IOException {
-        ReflectionTestUtils.setField(indexer, "versionedWritesEnabled", true);
+        ReflectionTestUtils.setField(operationReader, "versionedWritesEnabled", true);
         when(trades.findByIdsWithCategories(List.of(1L))).thenReturn(List.of(activeTrade()));
         BulkResponseItem conflict = BulkResponseItem.of(item -> item.operationType(OperationType.Index)
                 .index(INDEX).id("1").status(HttpStatus.CONFLICT.value())

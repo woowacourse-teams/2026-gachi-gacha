@@ -1,19 +1,12 @@
 package com.gachi.gacha.server.trade.infra;
 
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.VersionType;
-import co.elastic.clients.elasticsearch.core.BulkRequest;
-import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
-import co.elastic.clients.elasticsearch.core.bulk.BulkResponseItem;
-import com.gachi.gacha.server.common.exception.ErrorCode;
 import com.gachi.gacha.server.trade.domain.Trade;
 import com.gachi.gacha.server.trade.domain.TradeImage;
 import com.gachi.gacha.server.trade.domain.TradeImageJpaRepository;
 import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
-import com.gachi.gacha.server.trade.domain.exception.TradeIndexingException;
 import com.gachi.gacha.server.trade.infra.dto.TradeDocument;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -21,26 +14,25 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-@Slf4j
-@Service
+/**
+ * 색인할 거래를 DB에서 읽어 ES 요청으로 바꾼다. 트랜잭션 안에서 실행되므로 여기서 ES를 호출하지 않는다.
+ */
+@Component
 @RequiredArgsConstructor
-@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-public class TradeIndexService {
+public class TradeIndexOperationReader {
 
-    private final ElasticsearchClient esClient;
     private final TradeJpaRepository tradeJpaRepository;
     private final TradeImageJpaRepository tradeImageJpaRepository;
 
     @Value("${elasticsearch.index.trade}")
     private String INDEX;
 
+    // 기본은 false. 새 인덱스를 만들어 연결할 때 켠다. 버전 없이 쓰던 인덱스에서 켜면 새 수정이 거절될 수 있다.
     @Value("${elasticsearch.trade.versioned-writes:false}")
     private boolean versionedWritesEnabled;
 
@@ -49,10 +41,8 @@ public class TradeIndexService {
     }
 
     // 거래, 이미지, 삭제 버전을 같은 DB 스냅샷에서 읽어야 문서 내용과 버전이 일치한다.
-    public void indexAll(final List<Long> tradeIds) throws IOException {
-        if (tradeIds.isEmpty()) {
-            return;
-        }
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<BulkOperation> read(final List<Long> tradeIds) {
         List<Trade> trades = tradeJpaRepository.findByIdsWithCategories(tradeIds);
         Map<Long, String> thumbnails = findThumbnails(tradeIds);
 
@@ -66,23 +56,7 @@ public class TradeIndexService {
         }
         List<Long> missingIds = tradeIds.stream().filter(id -> !found.contains(id)).toList();
         operations.addAll(deletionOperations(missingIds));
-        if (operations.isEmpty()) {
-            return;
-        }
-        BulkResponse response = esClient.bulk(BulkRequest.of(b -> b.operations(operations)));
-        if (!response.errors()) {
-            return;
-        }
-        List<String> failed = response.items().stream()
-                .filter(item -> item.error() != null && !isVersionConflict(item))
-                .map(item -> item.id() + ":" + item.error().reason())
-                .toList();
-        if (!failed.isEmpty()) {
-            log.error("ES bulk 색인 실패 index={} requested={} failed={} items={}",
-                    INDEX, tradeIds.size(), failed.size(), failed.stream().limit(20).toList());
-            throw new TradeIndexingException(ErrorCode.ELASTICSEARCH_INDEX_FAILED,
-                    "ES bulk 색인 실패 count=" + failed.size() + " " + summarizeFailures(failed));
-        }
+        return operations;
     }
 
     private List<BulkOperation> deletionOperations(final List<Long> missingIds) {
@@ -94,6 +68,7 @@ public class TradeIndexService {
                     .map(id -> BulkOperation.of(op -> op.delete(d -> d.index(INDEX).id(id.toString()))))
                     .toList();
         }
+        // 문서를 지우면 ES가 버전을 잊어 늦게 도착한 이전 글이 되살아날 수 있다. 삭제도 버전을 붙여 표시로 남긴다.
         return tradeJpaRepository.findDeletedSearchRevisions(missingIds).stream()
                 .map(deleted -> indexOperation(deleted.getId(), deleted.getSearchRevision(),
                         Map.of("tradeId", deleted.getId(), "deleted", true)))
@@ -110,11 +85,6 @@ public class TradeIndexService {
         }));
     }
 
-    private boolean isVersionConflict(final BulkResponseItem item) {
-        return versionedWritesEnabled && item.status() == HttpStatus.CONFLICT.value()
-                && "version_conflict_engine_exception".equals(item.error().type());
-    }
-
     private Map<Long, String> findThumbnails(final List<Long> tradeIds) {
         return tradeImageJpaRepository.findFirstImagesByTradeIdIn(tradeIds).stream()
                 .collect(Collectors.toMap(
@@ -122,10 +92,5 @@ public class TradeIndexService {
                         TradeImage::getImageUrl,
                         (first, second) -> first
                 ));
-    }
-
-    private String summarizeFailures(final List<String> failed) {
-        return failed.stream().limit(20).collect(Collectors.joining(", "))
-                + (failed.size() > 20 ? " ..." : "");
     }
 }
