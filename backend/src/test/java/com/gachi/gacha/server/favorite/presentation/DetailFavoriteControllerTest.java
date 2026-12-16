@@ -2,7 +2,9 @@ package com.gachi.gacha.server.favorite.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.gachi.gacha.server.common.auth.jwt.JwtProperty;
 import com.gachi.gacha.server.common.auth.jwt.JwtProvider;
+import com.gachi.gacha.server.common.exception.ErrorCode;
 import com.gachi.gacha.server.favorite.gacha.domain.GachaFavorite;
 import com.gachi.gacha.server.favorite.gacha.domain.GachaFavoriteJpaRepository;
 import com.gachi.gacha.server.favorite.store.domain.StoreFavorite;
@@ -60,6 +62,9 @@ class DetailFavoriteControllerTest {
 
     @Autowired
     private JwtProvider jwtProvider;
+
+    @Autowired
+    private JwtProperty jwtProperty;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -157,6 +162,25 @@ class DetailFavoriteControllerTest {
         assertFavorite(readDetail(target, null), false);
     }
 
+    /**
+     * 만료된 토큰을 비로그인으로 처리하면 로그인한 회원에게 찜하지 않은 것으로 보인다.
+     * 클라이언트가 토큰을 갱신하고 다시 요청할 수 있도록 401을 반환해야 한다.
+     */
+    @ParameterizedTest
+    @EnumSource(Target.class)
+    @DisplayName("만료된 토큰으로 상세를 조회하면 401을 반환하고, 새 토큰으로 다시 요청하면 찜 여부를 반환한다")
+    void returnsUnauthorizedWhenAccessTokenExpired(final Target target) {
+        addFavorite(target, viewerId);
+
+        ExtractableResponse<Response> response = readDetailWithToken(target, createExpiredToken(viewerId));
+
+        assertThat(response.statusCode())
+                .as("응답 본문: %s", response.asString())
+                .isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(response.jsonPath().getString("code")).isEqualTo(ErrorCode.UNAUTHORIZATION_TOKEN.getCode());
+        assertFavorite(readDetail(target, viewerId), true);
+    }
+
     @Test
     @DisplayName("교환글 상태를 변경해도 응답의 favorite은 실제 찜 여부와 같다")
     void keepsFavoriteInTradeStatusUpdateResponse() {
@@ -184,20 +208,36 @@ class DetailFavoriteControllerTest {
     }
 
     private ExtractableResponse<Response> readDetail(final Target target, final Long memberId) {
-        String path = switch (target) {
+        return request(memberId).get(detailPath(target)).then().extract();
+    }
+
+    private ExtractableResponse<Response> readDetailWithToken(final Target target, final String accessToken) {
+        return requestWithToken(accessToken).get(detailPath(target)).then().extract();
+    }
+
+    private String detailPath(final Target target) {
+        return API + switch (target) {
             case TRADE -> "/trades/" + tradeId;
             case STORE -> "/stores/" + storeId;
             case GACHA -> "/gachas/" + gachaId;
         };
-        return request(memberId).get(API + path).then().extract();
     }
 
     private RequestSpecification request(final Long memberId) {
-        RequestSpecification request = RestAssured.given();
-        if (memberId != null) {
-            request.header("Authorization", "Bearer " + jwtProvider.createToken(memberId));
+        if (memberId == null) {
+            return RestAssured.given();
         }
-        return request;
+        return requestWithToken(jwtProvider.createToken(memberId));
+    }
+
+    private RequestSpecification requestWithToken(final String accessToken) {
+        return RestAssured.given().header("Authorization", "Bearer " + accessToken);
+    }
+
+    private String createExpiredToken(final Long memberId) {
+        JwtProperty expiredProperty = new JwtProperty(
+                jwtProperty.secretKey(), -1L, jwtProperty.refreshTokenExpirationDay());
+        return new JwtProvider(expiredProperty).createToken(memberId);
     }
 
     private void assertFavorite(final ExtractableResponse<Response> response, final boolean expected) {
