@@ -126,13 +126,6 @@ public class TradeRecommendationNotificationService {
         Set<Long> allowedIds = pushLimiter.findAllowedReceiverIds(
                 receiverIds, NotificationType.TRADE_RECOMMENDATION);
 
-        List<Long> pushIds = receiverIds.stream()
-                .filter(allowedIds::contains)
-                .toList();
-        Map<Long, List<String>> tokensByMember = pushIds.isEmpty()
-                ? Map.of()
-                : pushService.loadTokensByMember(pushIds);
-
         for (SavedRecommendation item : saved) {
             Long receiverId = item.candidate().memberId();
             if (!allowedIds.contains(receiverId)) {
@@ -141,10 +134,7 @@ public class TradeRecommendationNotificationService {
             }
 
             try {
-                pushService.sendToTokens(
-                        receiverId,
-                        PushMessage.from(item.notification()),
-                        tokensByMember.getOrDefault(receiverId, List.of()));
+                pushService.sendTo(receiverId, PushMessage.from(item.notification()));
             } catch (Exception e) {
                 log.warn("푸시 발송 실패. 알림함에는 저장됨 tradeId={} receiverId={}", tradeId, receiverId, e);
             }

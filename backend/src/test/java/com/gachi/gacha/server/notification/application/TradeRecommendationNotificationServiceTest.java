@@ -3,7 +3,6 @@ package com.gachi.gacha.server.notification.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -97,7 +96,7 @@ class TradeRecommendationNotificationServiceTest {
         service.notifyInterestedMembers(TRADE_ID);
 
         verify(notificationService, never()).createTradeRecommendationNotifications(any(), any(), any());
-        verify(pushService, never()).sendToTokens(any(), any(), anyList());
+        verify(pushService, never()).sendTo(any(), any());
     }
 
     @Test
@@ -106,12 +105,10 @@ class TradeRecommendationNotificationServiceTest {
         givenCandidates(RECEIVER_ID, 0.15);
         givenNotificationsCreated(RECEIVER_ID);
         given(pushLimiter.findAllowedReceiverIds(List.of(RECEIVER_ID), TYPE)).willReturn(Set.of(RECEIVER_ID));
-        given(pushService.loadTokensByMember(List.of(RECEIVER_ID)))
-                .willReturn(Map.of(RECEIVER_ID, List.of("token-2")));
         service.notifyInterestedMembers(TRADE_ID);
 
         verify(notificationService).createTradeRecommendationNotifications(List.of(RECEIVER_ID), TRADE_ID, trade.getTitle());
-        verify(pushService).sendToTokens(eq(RECEIVER_ID), any(PushMessage.class), eq(List.of("token-2")));
+        verify(pushService).sendTo(eq(RECEIVER_ID), any(PushMessage.class));
     }
 
     @Test
@@ -124,7 +121,7 @@ class TradeRecommendationNotificationServiceTest {
         service.notifyInterestedMembers(TRADE_ID);
 
         verify(notificationService).createTradeRecommendationNotifications(List.of(RECEIVER_ID), TRADE_ID, trade.getTitle());
-        verify(pushService, never()).sendToTokens(any(), any(), anyList());
+        verify(pushService, never()).sendTo(any(), any());
     }
 
     @Test
@@ -134,13 +131,10 @@ class TradeRecommendationNotificationServiceTest {
         givenNotificationsCreated(RECEIVER_ID, OTHER_RECEIVER_ID);
         given(pushLimiter.findAllowedReceiverIds(List.of(RECEIVER_ID, OTHER_RECEIVER_ID), TYPE))
                 .willReturn(Set.of(OTHER_RECEIVER_ID));
-        given(pushService.loadTokensByMember(List.of(OTHER_RECEIVER_ID)))
-                .willReturn(Map.of(
-                        OTHER_RECEIVER_ID, List.of("token-3")));
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(pushService, never()).sendToTokens(eq(RECEIVER_ID), any(), anyList());
-        verify(pushService).sendToTokens(eq(OTHER_RECEIVER_ID), any(PushMessage.class), eq(List.of("token-3")));
+        verify(pushService, never()).sendTo(eq(RECEIVER_ID), any());
+        verify(pushService).sendTo(eq(OTHER_RECEIVER_ID), any(PushMessage.class));
     }
 
     @Test
@@ -149,18 +143,14 @@ class TradeRecommendationNotificationServiceTest {
         givenCandidates(RECEIVER_ID, 0.15, OTHER_RECEIVER_ID, 0.10);
         givenNotificationsCreated(RECEIVER_ID, OTHER_RECEIVER_ID);
         given(pushLimiter.findAllowedReceiverIds(any(), eq(TYPE))).willReturn(Set.of(RECEIVER_ID, OTHER_RECEIVER_ID));
-        given(pushService.loadTokensByMember(List.of(RECEIVER_ID, OTHER_RECEIVER_ID)))
-                .willReturn(Map.of(
-                        RECEIVER_ID, List.of("token-2"),
-                        OTHER_RECEIVER_ID, List.of("token-3")));
 
         doThrow(new RuntimeException("push failure"))
                 .when(pushService)
-                .sendToTokens(eq(RECEIVER_ID), any(PushMessage.class), eq(List.of("token-2")));
+                .sendTo(eq(RECEIVER_ID), any(PushMessage.class));
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(pushService).sendToTokens(eq(OTHER_RECEIVER_ID), any(PushMessage.class), eq(List.of("token-3")));
+        verify(pushService).sendTo(eq(OTHER_RECEIVER_ID), any(PushMessage.class));
     }
 
     @Test
@@ -172,7 +162,7 @@ class TradeRecommendationNotificationServiceTest {
         service.notifyInterestedMembers(TRADE_ID);
 
         verify(pushLimiter, never()).findAllowedReceiverIds(any(), any());
-        verify(pushService, never()).sendToTokens(any(), any(), anyList());
+        verify(pushService, never()).sendTo(any(), any());
     }
 
     @Test
@@ -182,13 +172,11 @@ class TradeRecommendationNotificationServiceTest {
         givenNotificationsCreated(OTHER_RECEIVER_ID);
         given(pushLimiter.findAllowedReceiverIds(List.of(OTHER_RECEIVER_ID), TYPE))
                 .willReturn(Set.of(OTHER_RECEIVER_ID));
-        given(pushService.loadTokensByMember(List.of(OTHER_RECEIVER_ID)))
-                .willReturn(Map.of(OTHER_RECEIVER_ID, List.of("token-3")));
 
         service.notifyInterestedMembers(TRADE_ID);
 
-        verify(pushService, never()).sendToTokens(eq(RECEIVER_ID), any(), anyList());
-        verify(pushService).sendToTokens(eq(OTHER_RECEIVER_ID), any(PushMessage.class), eq(List.of("token-3")));
+        verify(pushService, never()).sendTo(eq(RECEIVER_ID), any());
+        verify(pushService).sendTo(eq(OTHER_RECEIVER_ID), any(PushMessage.class));
     }
 
     @Test
@@ -200,7 +188,7 @@ class TradeRecommendationNotificationServiceTest {
                 .willThrow(failure);
 
         assertThatThrownBy(() -> service.notifyInterestedMembers(TRADE_ID)).isSameAs(failure);
-        verify(pushService, never()).sendToTokens(any(), any(), anyList());
+        verify(pushService, never()).sendTo(any(), any());
     }
 
     @Test
@@ -213,7 +201,7 @@ class TradeRecommendationNotificationServiceTest {
         service.notifyInterestedMembers(TRADE_ID);
 
         verify(notificationService, never()).createTradeRecommendationNotifications(any(), any(), any());
-        verify(pushService, never()).sendToTokens(any(), any(), anyList());
+        verify(pushService, never()).sendTo(any(), any());
     }
 
     @Test
@@ -281,8 +269,7 @@ class TradeRecommendationNotificationServiceTest {
         verify(notificationService).createTradeRecommendationNotifications(expected, TRADE_ID, trade.getTitle());
 
         var pushed = ArgumentCaptor.forClass(Long.class);
-        verify(pushService, times(91)).sendToTokens(pushed.capture(), any(PushMessage.class), anyList());
-        verify(pushService).loadTokensByMember(expected);
+        verify(pushService, times(91)).sendTo(pushed.capture(), any(PushMessage.class));
 
         assertThat(pushed.getAllValues()).containsExactlyElementsOf(expected);
     }

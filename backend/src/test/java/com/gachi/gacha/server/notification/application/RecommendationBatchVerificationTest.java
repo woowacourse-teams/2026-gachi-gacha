@@ -3,19 +3,20 @@ package com.gachi.gacha.server.notification.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.gachi.gacha.server.favorite.signal.application.TradeFavoriteMatcher;
 import com.gachi.gacha.server.favorite.signal.application.dto.TradeFavoriteCandidate;
-import com.gachi.gacha.server.member.application.MemberBlockService;
 import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberBlock;
 import com.gachi.gacha.server.member.domain.MemberBlockJpaRepository;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
 import com.gachi.gacha.server.notification.application.dto.NotificationInfo;
+import com.gachi.gacha.server.notification.application.dto.PushTokenRegisterCommand;
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
 import com.gachi.gacha.server.notification.domain.NotificationType;
 import com.gachi.gacha.server.notification.domain.PushPlatform;
@@ -69,10 +70,7 @@ public class RecommendationBatchVerificationTest {
     private DailyPushLimiter dailyPushLimiter;
 
     @Autowired
-    private MemberBlockService memberBlockService;
-
-    @Autowired
-    private PushService pushService;
+    private PushTokenService pushTokenService;
 
     @Autowired
     private MemberJpaRepository members;
@@ -136,6 +134,39 @@ public class RecommendationBatchVerificationTest {
         verifyOutcome(trade.getId(), expectedReceivers, expectedTokens, statements);
     }
 
+    @Test
+    @Transactional
+    @DisplayName("앞사람에게 발송하는 동안 다른 계정으로 옮겨진 토큰에는 이전 계정의 푸시를 보내지 않는다")
+    void doesNotPushToTokenReassignedDuringEarlierSend() {
+        Member author = members.save(Member.builder().nickname("reassign-author").build());
+        Member first = members.save(Member.builder().nickname("reassign-first").build());
+        Member second = members.save(Member.builder().nickname("reassign-second").build());
+        Member newOwner = members.save(Member.builder().nickname("reassign-new-owner").build());
+        Trade trade = trades.save(Trade.builder()
+                .member(author)
+                .title("토큰 이동 검증")
+                .status(TradeStatus.AVAILABLE)
+                .build());
+        String firstToken = UUID.randomUUID().toString();
+        String movedToken = UUID.randomUUID().toString();
+        tokens.save(PushToken.of(first.getId(), firstToken, PushPlatform.ANDROID));
+        tokens.save(PushToken.of(second.getId(), movedToken, PushPlatform.ANDROID));
+        tokens.flush();
+        given(matcher.findCandidates(trade.getId())).willReturn(List.of(
+                new TradeFavoriteCandidate(first.getId(), 0.5),
+                new TradeFavoriteCandidate(second.getId(), 0.4)));
+        given(pushSender.send(eq(List.of(firstToken)), any(PushMessage.class))).willAnswer(invocation -> {
+            pushTokenService.register(newOwner.getId(),
+                    new PushTokenRegisterCommand(movedToken, PushPlatform.ANDROID));
+            return List.of();
+        });
+
+        recommendationService.notifyInterestedMembers(trade.getId());
+
+        verify(pushSender).send(eq(List.of(firstToken)), any(PushMessage.class));
+        verify(pushSender, never()).send(eq(List.of(movedToken)), any(PushMessage.class));
+    }
+
     private void verifyOutcome(Long tradeId, List<Long> expectedReceivers, List<List<String>> expectedTokens,
                                List<String> statements) {
         int blockReads = countReads(statements, "member_block");
@@ -148,8 +179,8 @@ public class RecommendationBatchVerificationTest {
         assertThat(blockReads).as("차단 조회").isEqualTo(1);
         assertThat(inserts).as("중복 확인과 알림 저장").isEqualTo(1);
         assertThat(dailyReads).as("일일 한도 조회").isEqualTo(1);
-        assertThat(tokenReads).as("푸시 토큰 조회").isEqualTo(1);
-        assertThat(statements).as("글 조회를 포함한 전체 SQL").hasSizeLessThanOrEqualTo(5);
+        assertThat(tokenReads).as("수신자마다 발송 직전에 하는 푸시 토큰 조회").isEqualTo(expectedReceivers.size());
+        assertThat(statements).as("글 조회를 포함한 전체 SQL").hasSizeLessThanOrEqualTo(4 + expectedReceivers.size());
 
         assertThat(jdbcTemplate.queryForList(
                 "SELECT receiver_id FROM notification WHERE trade_id = ? AND type = ? ORDER BY id",
