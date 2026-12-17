@@ -16,6 +16,9 @@ spring:
     url: ${TEST_DB_URL:${DB_URL}}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # 테스트 컨텍스트마다 유휴 연결을 10개씩 잡아 PostgreSQL 기본 한도(100개)를 넘지 않게 한다.
+      minimum-idle: 1
   flyway:
     enabled: true
     locations: classpath:db/migration
