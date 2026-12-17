@@ -20,11 +20,12 @@ import com.gachi.gacha.server.store.domain.StoreImage;
 import com.gachi.gacha.server.store.domain.StoreImageJpaRepository;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository;
 import com.gachi.gacha.server.store.domain.exception.InvalidNearbyRequestException;
+import com.gachi.gacha.server.store.domain.exception.StoreIdCountExceededException;
 import com.gachi.gacha.server.store.domain.exception.StoreNotFoundException;
 import com.gachi.gacha.server.usecase.domain.StoreGacha;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceException;
 import java.util.List;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -374,6 +375,24 @@ class StoreServiceTest {
         }
 
         @Test
+        @DisplayName("매장 썸네일이 없으면 첫 번째 매장 사진을 대표 이미지로 반환한다")
+        void returnsFirstStoreImageWhenThumbnailIsMissing() {
+            Store storeWithoutThumbnail = storeJpaRepository.save(createStore(
+                    "대표 이미지 없는 매장", SEOUL_CITY_HALL_LAT, SEOUL_CITY_HALL_LNG, null));
+            storeImageJpaRepository.save(createStoreImage(storeWithoutThumbnail, "https://example.com/first.png"));
+            storeImageJpaRepository.save(createStoreImage(storeWithoutThumbnail, "https://example.com/second.png"));
+            em.flush();
+            em.clear();
+
+            List<StoreSummaryInfo> result = storeService.findStoresByIds(
+                    List.of(storeWithoutThumbnail.getId()));
+
+            assertThat(result)
+                    .extracting(StoreSummaryInfo::thumbnailUrl)
+                    .containsExactly("https://example.com/first.png");
+        }
+
+        @Test
         @DisplayName("존재하지 않는 ID가 섞여 있으면 존재하는 매장만 반환한다")
         void skipsMissingStoreIds() {
             List<StoreSummaryInfo> result = storeService.findStoresByIds(
@@ -391,6 +410,27 @@ class StoreServiceTest {
                     List.of(Long.MAX_VALUE - 1, Long.MAX_VALUE));
 
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("매장 ID를 50개까지 조회한다")
+        void acceptsMaxStoreIdCount() {
+            List<Long> storeIds = LongStream.range(0, 50)
+                    .mapToObj(i -> i == 0 ? nearStore.getId() : Long.MAX_VALUE - i)
+                    .toList();
+
+            assertThat(storeService.findStoresByIds(storeIds))
+                    .extracting(StoreSummaryInfo::storeId)
+                    .containsExactly(nearStore.getId());
+        }
+
+        @Test
+        @DisplayName("매장 ID가 50개를 넘으면 예외가 발생한다")
+        void rejectsTooManyStoreIds() {
+            List<Long> storeIds = LongStream.rangeClosed(1, 51).boxed().toList();
+
+            assertThatThrownBy(() -> storeService.findStoresByIds(storeIds))
+                    .isInstanceOf(StoreIdCountExceededException.class);
         }
     }
 

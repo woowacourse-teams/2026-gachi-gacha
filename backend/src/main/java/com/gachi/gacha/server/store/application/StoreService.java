@@ -16,6 +16,7 @@ import com.gachi.gacha.server.store.domain.StoreImageJpaRepository;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository.StoreWithDistance;
 import com.gachi.gacha.server.store.domain.exception.InvalidNearbyRequestException;
+import com.gachi.gacha.server.store.domain.exception.StoreIdCountExceededException;
 import com.gachi.gacha.server.store.domain.exception.StoreNotFoundException;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ public class StoreService {
 
     private static final int MIN_SEARCH_RADIUS = 100;
     private static final int MAX_SEARCH_RADIUS = 20_000;
+    private static final int MAX_STORE_ID_COUNT = 50;
 
     private final GachaService gachaService;
     private final StoreJpaRepository storeJpaRepository;
@@ -74,7 +76,7 @@ public class StoreService {
 
         Page<Store> stores = storeJpaRepository.findAll(pageable);
         Map<Long, StoreDetail> storeDetails = findStoreDetails(stores);
-        Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores);
+        Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores.getContent());
 
         return stores.map(store -> StoreListResult.of(
                 store,
@@ -100,7 +102,7 @@ public class StoreService {
                 .collect(Collectors.toMap(StoreDetail::getId, storeDetail -> storeDetail));
     }
 
-    private Map<Long, String> findRepresentativeImageUrls(final Page<Store> stores) {
+    private Map<Long, String> findRepresentativeImageUrls(final List<Store> stores) {
         List<Long> storeIds = stores.stream()
                 .map(Store::getId)
                 .toList();
@@ -135,6 +137,12 @@ public class StoreService {
     private void validatePageRequest(final Pageable pageable) {
         if (pageable.getPageNumber() < 0 || pageable.getPageSize() <= 0) {
             throw new InvalidPageRequestException(ErrorCode.INVALID_PAGE_REQUEST);
+        }
+    }
+
+    private void validateStoreIdCount(final List<Long> storeIds) {
+        if (storeIds.size() > MAX_STORE_ID_COUNT) {
+            throw new StoreIdCountExceededException();
         }
     }
 
@@ -181,10 +189,14 @@ public class StoreService {
         return StoreNearbyResult.of(latitude, longitude, radius, storeInfos);
     }
 
-    public List<StoreSummaryInfo> findStoresByIds(List<Long> storeIds) {
-        return storeJpaRepository.findAllById(storeIds)
-                .stream()
-                .map(StoreSummaryInfo::from)
+    public List<StoreSummaryInfo> findStoresByIds(final List<Long> storeIds) {
+        validateStoreIdCount(storeIds);
+
+        List<Store> stores = storeJpaRepository.findAllById(storeIds);
+        Map<Long, String> representativeImageUrls = findRepresentativeImageUrls(stores);
+
+        return stores.stream()
+                .map(store -> StoreSummaryInfo.of(store, getThumbnailUrl(store, representativeImageUrls)))
                 .toList();
     }
 }

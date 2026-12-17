@@ -96,6 +96,7 @@ public class StoreController {
     @Operation(summary = "매장 ID로 목록 조회")
     @GetMapping(params = "storeIds")
     public BaseResponse<List<StoreSummaryResponse>> readStoresByIds(
+            @Parameter(description = "매장 ID 목록. 최대 50개", example = "1,2,3")
             @RequestParam("storeIds") final List<Long> storeIds
     ) {
         return BaseResponse.ok(storeService.findStoresByIds(storeIds)
