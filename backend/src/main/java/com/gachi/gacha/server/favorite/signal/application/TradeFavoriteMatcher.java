@@ -1,6 +1,7 @@
 package com.gachi.gacha.server.favorite.signal.application;
 
 import com.gachi.gacha.server.favorite.signal.application.dto.TradeFavoriteCandidate;
+import com.gachi.gacha.server.favorite.signal.domain.CategoryWeighting;
 import com.gachi.gacha.server.favorite.signal.domain.FavoriteSignalJpaRepository;
 import com.gachi.gacha.server.favorite.signal.domain.SignalExtractor;
 import com.gachi.gacha.server.favorite.signal.domain.SignalItem;
@@ -69,6 +70,7 @@ public class TradeFavoriteMatcher {
                 inferenceScore,
                 inferenceAcceptScore,
                 keywordsOf(trade, inference),
+                CategoryWeighting.INVERSE_SQUARE_ROOT,
                 CATEGORY_WEIGHT,
                 KEYWORD_WEIGHT
         ));

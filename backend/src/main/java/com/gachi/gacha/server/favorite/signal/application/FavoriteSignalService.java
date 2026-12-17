@@ -1,5 +1,6 @@
 package com.gachi.gacha.server.favorite.signal.application;
 
+import com.gachi.gacha.server.favorite.signal.domain.CategoryWeighting;
 import com.gachi.gacha.server.favorite.signal.domain.SignalExtractor;
 import com.gachi.gacha.server.favorite.signal.domain.FavoriteSignal;
 import com.gachi.gacha.server.favorite.signal.domain.FavoriteSignalJpaRepository;
@@ -101,7 +102,8 @@ public class FavoriteSignalService {
 
         List<SignalItem> items = new ArrayList<>();
         items.add(new SignalItem(SignalType.GACHA, String.valueOf(gachaId), GACHA_SELF_WEIGHT));
-        items.addAll(SignalExtractor.extract(categoryIdsOf(gacha), Set.of(), null, inferenceAcceptScore, keywords, GACHA_CATEGORY_WEIGHT, GACHA_KEYWORD_WEIGHT));
+        items.addAll(SignalExtractor.extract(categoryIdsOf(gacha), Set.of(), null, inferenceAcceptScore, keywords,
+                CategoryWeighting.INVERSE_SQUARE_ROOT, GACHA_CATEGORY_WEIGHT, GACHA_KEYWORD_WEIGHT));
         saveSignals(memberId, FavoriteType.GACHA, gachaId, items, favorite.getCreatedAt());
     }
 
@@ -130,7 +132,7 @@ public class FavoriteSignalService {
         items.add(new SignalItem(SignalType.STORE, String.valueOf(storeId), STORE_SELF_WEIGHT));
         items.add(new SignalItem(SignalType.AREA, extractArea(store.getAddress()), STORE_AREA_WEIGHT));
         items.addAll(SignalExtractor.extract(categories, Set.of(), null, inferenceAcceptScore,
-                keywords, STORE_CATEGORY_WEIGHT, STORE_KEYWORD_WEIGHT));
+                keywords, CategoryWeighting.EQUAL_SHARE, STORE_CATEGORY_WEIGHT, STORE_KEYWORD_WEIGHT));
 
         saveSignals(memberId, FavoriteType.STORE, storeId, items, favorite.getCreatedAt());
     }
@@ -179,6 +181,7 @@ public class FavoriteSignalService {
                 (inference != null) ? inference.getScore() : null,
                 inferenceAcceptScore,
                 keywords,
+                CategoryWeighting.INVERSE_SQUARE_ROOT,
                 categoryWeight,
                 keywordWeight
         );
