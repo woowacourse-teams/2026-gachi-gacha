@@ -45,7 +45,7 @@ public class TradeFavoriteMatcher {
     @Value("${favorite.signal.half-life-days:90.0}")
     private double halfLifeDays;
 
-    /** 점수 = 새 글 feature 가중치 × 사용자 signal 가중치의 시간 감쇠 합. 글 작성자는 제외한다. */
+    /** 점수 = 새 글 feature 가중치 × 사용자 signal 가중치의 시간 감쇠 합. 글 작성자와 이미 그 글을 찜한 회원은 제외한다. */
     @Transactional(readOnly = true)
     public List<TradeFavoriteCandidate> findCandidates(final Long tradeId) {
         Trade trade = tradeJpaRepository.getByIdWithCategories(tradeId);
@@ -121,7 +121,7 @@ public class TradeFavoriteMatcher {
         LocalDateTime now = LocalDateTime.now();
         featureWeights.forEach((type, weightsByValue) ->
                 favoriteSignalJpaRepository.findMemberScores(
-                                type.name(), weightsByValue.keySet(), now, halfLifeDays)
+                                type.name(), weightsByValue.keySet(), now, halfLifeDays, trade.getId())
                         .forEach(match -> {
                             Long memberId = match.getMemberId();
                             if (!trade.getMember().getId().equals(memberId)) {

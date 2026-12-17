@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import com.gachi.gacha.server.favorite.signal.domain.FavoriteSignalJpaRepository.MemberSignalScore;
+import com.gachi.gacha.server.favorite.trade.domain.TradeFavorite;
+import com.gachi.gacha.server.favorite.trade.domain.TradeFavoriteJpaRepository;
 import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
 import com.gachi.gacha.server.member.domain.auth.vo.OauthId;
 import com.gachi.gacha.server.member.domain.auth.vo.OauthProviderType;
+import com.gachi.gacha.server.trade.domain.Trade;
+import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,12 +32,19 @@ class FavoriteSignalJpaRepositoryTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 15, 0, 0);
     private static final double HALF_LIFE_DAYS = 30.0;
     private static final String KEYWORD = SignalType.KEYWORD.name();
+    private static final Long UNKNOWN_TRADE_ID = Long.MAX_VALUE;
 
     @Autowired
     private FavoriteSignalJpaRepository repository;
 
     @Autowired
     private MemberJpaRepository memberJpaRepository;
+
+    @Autowired
+    private TradeJpaRepository tradeJpaRepository;
+
+    @Autowired
+    private TradeFavoriteJpaRepository tradeFavoriteJpaRepository;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -132,8 +143,31 @@ class FavoriteSignalJpaRepositoryTest {
                 .containsExactly(active.getId());
     }
 
+    @Test
+    @DisplayName("추천하려는 글을 이미 찜한 회원만 제외하고, 다른 글을 찜한 회원은 남긴다")
+    void findMemberScores_excludesMembersWhoFavoritedTrade() {
+        Member favorited = saveMember("favorited-user", "oauth-favorited");
+        Member other = saveMember("other-user", "oauth-other");
+        Trade target = saveTrade(other);
+        Trade another = saveTrade(other);
+        tradeFavoriteJpaRepository.saveAndFlush(TradeFavorite.of(favorited, target));
+        tradeFavoriteJpaRepository.saveAndFlush(TradeFavorite.of(other, another));
+        saveSignal(favorited.getId(), another.getId(), "치이카와", 1.0, NOW);
+        saveSignal(other.getId(), another.getId(), "치이카와", 1.0, NOW);
+
+        List<MemberSignalScore> scores = repository.findMemberScores(
+                KEYWORD, List.of("치이카와"), NOW, HALF_LIFE_DAYS, target.getId());
+
+        assertThat(scores).extracting(MemberSignalScore::getMemberId)
+                .containsExactly(other.getId());
+    }
+
+    private Trade saveTrade(final Member author) {
+        return tradeJpaRepository.saveAndFlush(Trade.builder().member(author).title("추천 제외 테스트").build());
+    }
+
     private List<MemberSignalScore> findScores(final String... values) {
-        return repository.findMemberScores(KEYWORD, List.of(values), NOW, HALF_LIFE_DAYS);
+        return repository.findMemberScores(KEYWORD, List.of(values), NOW, HALF_LIFE_DAYS, UNKNOWN_TRADE_ID);
     }
 
     private void saveSignal(

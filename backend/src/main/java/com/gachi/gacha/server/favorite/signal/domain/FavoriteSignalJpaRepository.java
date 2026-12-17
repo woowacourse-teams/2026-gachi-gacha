@@ -34,7 +34,10 @@ public interface FavoriteSignalJpaRepository extends JpaRepository<FavoriteSigna
             @Param("memberIds") final Collection<Long> memberIds
     );
 
-    /** 같은 신호를 가진 관심 등록의 가중치를 시간 감쇠와 함께 회원별로 합산한다. */
+    /**
+     * 같은 신호를 가진 관심 등록의 가중치를 시간 감쇠와 함께 회원별로 합산한다.
+     * tradeId 글을 이미 찜한 회원은 추천할 필요가 없으므로 제외한다.
+     */
     @Query(value = """
             select s.member_id as "memberId",
                    s.signal_value as "signalValue",
@@ -46,13 +49,18 @@ public interface FavoriteSignalJpaRepository extends JpaRepository<FavoriteSigna
             where s.signal_type = :signalType
                 and s.signal_value in (:signalValues)
                 and m.is_deleted = false
+                and not exists (
+                    select 1 from trade_favorite f
+                    where f.member_id = s.member_id and f.trade_id = :tradeId
+                )
             group by s.member_id, s.signal_value
         """, nativeQuery = true)
     List<MemberSignalScore> findMemberScores(
             @Param("signalType") final String signalType,
             @Param("signalValues") final Collection<String> signalValues,
             @Param("now") final LocalDateTime now,
-            @Param("halfLifeDays") final double halfLifeDays
+            @Param("halfLifeDays") final double halfLifeDays,
+            @Param("tradeId") final Long tradeId
     );
 
     interface MemberSignalScore {
