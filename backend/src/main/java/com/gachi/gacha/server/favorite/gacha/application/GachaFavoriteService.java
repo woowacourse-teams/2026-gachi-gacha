@@ -13,6 +13,7 @@ import com.gachi.gacha.server.member.domain.Member;
 import com.gachi.gacha.server.member.domain.MemberJpaRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,9 +39,10 @@ public class GachaFavoriteService {
         publisher.publishEvent(new GachaFavoriteChangedEvent(memberId, gachaId, true));
     }
 
+    /** 상세 응답의 favorite 표시용. 비로그인(memberId == null)이면 false. */
     @Transactional(readOnly = true)
-    public boolean isFavorite(final Long memberId, final Long gachaId) {
-        return gachaFavoriteJpaRepository.existsByMemberIdAndGachaId(memberId, gachaId);
+    public boolean isFavorite(@Nullable final Long memberId, final Long gachaId) {
+        return memberId != null && gachaFavoriteJpaRepository.existsByMemberIdAndGachaId(memberId, gachaId);
     }
 
     @Transactional

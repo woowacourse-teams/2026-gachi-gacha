@@ -21,9 +21,10 @@ public record TradeResponse(
         List<String> imageUrls,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        long commentCount
+        long commentCount,
+        boolean favorite
 ) {
-    public static TradeResponse of(final TradeInfo tradeInfo, final long commentCount) {
+    public static TradeResponse of(final TradeInfo tradeInfo, final long commentCount, final boolean favorite) {
         return TradeResponse.builder()
                 .tradeId(tradeInfo.tradeId())
                 .memberId(tradeInfo.memberId())
@@ -39,6 +40,7 @@ public record TradeResponse(
                 .createdAt(tradeInfo.createdAt())
                 .updatedAt(tradeInfo.updatedAt())
                 .commentCount(commentCount)
+                .favorite(favorite)
                 .build();
     }
 }

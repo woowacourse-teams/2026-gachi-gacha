@@ -20,6 +20,9 @@ public class PushService {
     private final PushTokenService pushTokenService;
     private final PushSender pushSender;
 
+    /**
+     * 발송을 기다리는 동안 토큰이 다른 계정으로 옮겨질 수 있으므로, 여러 회원의 토큰을 미리 모아 두지 않고 발송 직전에 조회한다.
+     */
     public void sendTo(final Long memberId, final PushMessage message) {
         List<String> tokens = pushTokenJpaRepository.findAllByMemberId(memberId)
                 .stream()

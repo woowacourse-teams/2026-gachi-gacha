@@ -31,11 +31,12 @@ public record StoreDetailResponse(
         List<String> facilities,
         Boolean hasRandomBox,
         long ownedGachaAmount,
+        boolean favorite,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
 
-    public static StoreDetailResponse from(final StoreDetailResult result) {
+    public static StoreDetailResponse of(final StoreDetailResult result, final boolean favorite) {
         List<StoreImageResponse> images = result.images().stream()
                 .map(StoreImageResponse::from)
                 .toList();
@@ -67,6 +68,7 @@ public record StoreDetailResponse(
                 result.facilities(),
                 result.hasRandomBox(),
                 result.ownedGachaAmount(),
+                favorite,
                 result.createdAt(),
                 result.updatedAt()
         );

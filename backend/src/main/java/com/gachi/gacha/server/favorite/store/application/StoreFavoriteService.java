@@ -10,6 +10,7 @@ import com.gachi.gacha.server.store.domain.Store;
 import com.gachi.gacha.server.store.domain.StoreJpaRepository;
 import com.gachi.gacha.server.store.domain.exception.StoreNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,9 +36,10 @@ public class StoreFavoriteService {
         publisher.publishEvent(new StoreFavoriteChangedEvent(memberId, storeId, true));
     }
 
+    /** 상세 응답의 favorite 표시용. 비로그인(memberId == null)이면 false. */
     @Transactional(readOnly = true)
-    public boolean isFavorite(final Long memberId, final Long storeId) {
-        return favorites.existsByMemberIdAndStoreId(memberId, storeId);
+    public boolean isFavorite(@Nullable final Long memberId, final Long storeId) {
+        return memberId != null && favorites.existsByMemberIdAndStoreId(memberId, storeId);
     }
 
     @Transactional

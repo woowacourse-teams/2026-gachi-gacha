@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -55,8 +56,9 @@ public class TradeFavoriteService {
         publisher.publishEvent(new TradeFavoriteChangedEvent(memberId, tradeId, false));
     }
 
-    public boolean isFavorite(final Long memberId, final Long tradeId) {
-        return tradeFavoriteJpaRepository.existsByMemberIdAndTradeId(memberId, tradeId);
+    /** 상세 응답의 favorite 표시용. 비로그인(memberId == null)이면 false. */
+    public boolean isFavorite(@Nullable final Long memberId, final Long tradeId) {
+        return memberId != null && tradeFavoriteJpaRepository.existsByMemberIdAndTradeId(memberId, tradeId);
     }
 
     public TradeFavoriteInfo.Page findMyFavorites(final Long memberId, final Long cursor, final int size) {
