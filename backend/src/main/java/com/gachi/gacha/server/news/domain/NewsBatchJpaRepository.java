@@ -40,11 +40,11 @@ public interface NewsBatchJpaRepository extends JpaRepository<NewsBatch, Long> {
     Optional<NewsBatch> findByTopicAndStatusForUpdate(@Param("topic") String topic, @Param("status") NewsBatchStatus status);
 
     /**
-     * 이미 정해진 발송 예정 시각. 발송 상한(하루·주)을 지키면서 다음 발송 시각을 정할 때 센다.
+     * 발송 상한(하루·주)을 셀 때 보는 같은 주제의 다른 회차. 발송 예정이 있었고, {@code from} 이후로 예정됐거나 발송을 시작한 회차다.
      */
-    @Query("select batch.sendAt from NewsBatch batch where batch.topic = :topic and batch.sendAt is not null "
-            + "and batch.sendAt >= :from and batch.id <> :excludeId")
-    List<LocalDateTime> findSendAtFrom(@Param("topic") String topic, @Param("from") LocalDateTime from, @Param("excludeId") Long excludeId);
+    @Query("select batch from NewsBatch batch where batch.topic = :topic and batch.sendAt is not null "
+            + "and (batch.sendAt >= :from or batch.sendStartedAt >= :from) and batch.id <> :excludeId")
+    List<NewsBatch> findSendScheduleFrom(@Param("topic") String topic, @Param("from") LocalDateTime from, @Param("excludeId") Long excludeId);
 
     /**
      * 발송 시각이 지난 승인된 회차. 발송 스케줄러가 1분마다 찾는다.

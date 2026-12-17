@@ -14,6 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
+import com.gachi.gacha.server.news.application.NewsApprovalService.Claim;
 import com.gachi.gacha.server.news.application.dto.BatchView;
 import com.gachi.gacha.server.news.domain.CollectPeriod;
 import com.gachi.gacha.server.news.domain.GrokUsage;
@@ -107,12 +108,27 @@ class NewsPushServiceTest {
         void doesNotSendWhenNotClaimed() {
             NewsPushService service = serviceAt("2026-11-25T10:00:00");
             given(approvalService.findDueForSending(any())).willReturn(List.of(7L));
-            given(approvalService.claimForSending(eq(7L), any())).willReturn(false);
+            given(approvalService.claimForSending(eq(7L), any())).willReturn(Claim.NOT_APPROVED);
 
             service.sendDue();
 
             then(pushSender).shouldHaveNoInteractions();
             then(approvalService).should(never()).finishSending(anyLong(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("보내기 직전에 하루·주 발송 상한이 찬 것을 알면 보내지 않고, 미룬 발송 예정 시각을 슬랙에 다시 그린다")
+        void doesNotSendWhenPostponedByLimit() {
+            NewsPushService service = serviceAt("2026-11-25T10:00:00");
+            given(approvalService.findDueForSending(any())).willReturn(List.of(7L));
+            given(approvalService.claimForSending(eq(7L), any())).willReturn(Claim.POSTPONED);
+
+            service.sendDue();
+
+            then(pushSender).shouldHaveNoInteractions();
+            then(approvalService).should(never()).finishSending(anyLong(), anyBoolean());
+            then(reporter).should().refresh(7L);
+            then(reporter).should(never()).replyInThread(anyLong(), any());
         }
 
         @Test
@@ -239,7 +255,7 @@ class NewsPushServiceTest {
         void allEnded() {
             NewsPushService service = serviceAt("2026-11-25T10:00:00");
             given(approvalService.findDueForSending(any())).willReturn(List.of(7L));
-            given(approvalService.claimForSending(eq(7L), any())).willReturn(true);
+            given(approvalService.claimForSending(eq(7L), any())).willReturn(Claim.CLAIMED);
             given(approvalService.view(7L)).willReturn(Optional.of(view(batch(7L), List.of())));
             NewsCandidate ended = candidate(NewsSection.KOREA_STORE, "끝난 소식", LocalDate.of(2020, 1, 1), LocalDate.of(2020, 1, 2), 1L);
             given(itemRepository.findAllByBatchId(7L)).willReturn(List.of(NewsItem.publish(TOPIC, ended, LocalDateTime.now())));
@@ -256,7 +272,7 @@ class NewsPushServiceTest {
         void tabOnlyItemsAreNotPushed() {
             NewsPushService service = serviceAt("2026-11-25T10:00:00");
             given(approvalService.findDueForSending(any())).willReturn(List.of(7L));
-            given(approvalService.claimForSending(eq(7L), any())).willReturn(true);
+            given(approvalService.claimForSending(eq(7L), any())).willReturn(Claim.CLAIMED);
             given(approvalService.view(7L)).willReturn(Optional.of(view(batch(7L), List.of())));
             NewsCandidate push = candidate(NewsSection.KOREA_STORE, "푸시 소식", FUTURE, null, 1L);
             NewsCandidate tabOnly = candidate(NewsSection.OTHER_GOODS, "탭만 소식", FUTURE.minusYears(1), null, 2L);
@@ -278,7 +294,7 @@ class NewsPushServiceTest {
             NewsPushService service = serviceAt("2026-11-25T10:00:00");
             given(approvalService.findDueForSending(any())).willReturn(List.of(7L, 8L));
             given(approvalService.claimForSending(eq(7L), any())).willThrow(new IllegalStateException("db down"));
-            given(approvalService.claimForSending(eq(8L), any())).willReturn(false);
+            given(approvalService.claimForSending(eq(8L), any())).willReturn(Claim.NOT_APPROVED);
 
             service.sendDue();
 
@@ -429,7 +445,7 @@ class NewsPushServiceTest {
 
     private void prepareDue(final Long batchId) {
         given(approvalService.findDueForSending(any())).willReturn(List.of(batchId));
-        given(approvalService.claimForSending(eq(batchId), any())).willReturn(true);
+        given(approvalService.claimForSending(eq(batchId), any())).willReturn(Claim.CLAIMED);
         given(approvalService.view(batchId)).willReturn(Optional.of(view(batch(batchId), List.of())));
         NewsCandidate push = candidate(NewsSection.KOREA_STORE, "푸시 소식", FUTURE, null, 1L);
         given(itemRepository.findAllByBatchId(batchId)).willReturn(List.of(NewsItem.publish(TOPIC, push, LocalDateTime.now())));

@@ -12,7 +12,8 @@ import java.util.List;
 /**
  * 푸시를 보낼 수 있는 시각의 규칙. 허용 시간(기본 08:00~21:00)과 발송 상한(하루·주)을 지키는 가장 이른 시각을 고른다.
  *
- * <p>승인할 때 발송 예정 시각을 정하고 목록 공개 시각도 같은 값으로 둔다. 그래서 상한 때문에 미루는 판단도 승인할 때 끝낸다.
+ * <p>승인할 때 발송 예정 시각을 정하고 목록 공개 시각도 같은 값으로 둔다. 장애로 밀린 회차들이 복구 뒤 함께 나가면 상한을 넘을 수 있어,
+ * 보내기 직전에도 {@link #hasRoomOn} 으로 다시 확인한다.
  * 스케줄러는 1분마다 도니, 허용 시간이 끝나기 직전에 정한 시각이 다음 순회에서 시간 밖이 되지 않도록
  * 끝나기 {@link #END_MARGIN} 전까지만 그 날의 발송 시각으로 쓴다.
  */
@@ -56,7 +57,7 @@ public class NewsSendPolicy {
         LocalDate date = nowInZone.toLocalDate();
         LocalTime lastStart = windowEnd.minus(END_MARGIN);
         for (int day = 0; day < MAX_LOOKAHEAD_DAYS; day++, date = date.plusDays(1)) {
-            if (countOn(scheduled, date) >= dailyLimit || countInWeekOf(scheduled, date) >= weeklyLimit) {
+            if (!hasRoomOn(date, scheduled)) {
                 continue;
             }
             LocalTime start = day == 0 && nowInZone.toLocalTime().isAfter(windowStart)
@@ -67,6 +68,19 @@ public class NewsSendPolicy {
             return date.atTime(start).atZone(zone).toInstant();
         }
         throw new IllegalStateException("발송 가능한 시각을 찾지 못했다: " + now);
+    }
+
+    /**
+     * 그 시각이 속한 날과 주에 발송 상한이 남았는지. 밀린 회차를 실제로 보내기 직전에 다시 확인할 때 쓴다.
+     *
+     * @param scheduled 같은 주제의 다른 회차가 나갔거나 나갈 시각
+     */
+    public boolean hasRoomOn(final Instant at, final List<Instant> scheduled) {
+        return hasRoomOn(at.atZone(zone).toLocalDate(), scheduled);
+    }
+
+    private boolean hasRoomOn(final LocalDate date, final List<Instant> scheduled) {
+        return countOn(scheduled, date) < dailyLimit && countInWeekOf(scheduled, date) < weeklyLimit;
     }
 
     /**

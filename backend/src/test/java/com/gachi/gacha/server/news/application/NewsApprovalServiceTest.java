@@ -4,6 +4,7 @@ import static com.gachi.gacha.server.news.domain.NewsFixtures.news;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.gachi.gacha.server.news.application.NewsApprovalService.Claim;
 import com.gachi.gacha.server.news.application.NewsApprovalService.Discarded;
 import com.gachi.gacha.server.news.application.NewsApprovalService.Result;
 import com.gachi.gacha.server.news.application.NewsApprovalService.Vote;
@@ -29,6 +30,7 @@ import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -364,13 +366,13 @@ class NewsApprovalServiceTest {
 
             assertThat(service.findDueForSending(sendAt.minusSeconds(1))).doesNotContain(batch.getId());
             assertThat(service.findDueForSending(sendAt)).contains(batch.getId());
-            boolean first = service.claimForSending(batch.getId(), sendAt);
-            boolean second = service.claimForSending(batch.getId(), sendAt);
+            Claim first = service.claimForSending(batch.getId(), sendAt);
+            Claim second = service.claimForSending(batch.getId(), sendAt);
             entityManager.flush();
             entityManager.clear();
 
-            assertThat(first).isTrue();
-            assertThat(second).isFalse();
+            assertThat(first).isEqualTo(Claim.CLAIMED);
+            assertThat(second).isEqualTo(Claim.NOT_APPROVED);
             NewsBatch sending = batchRepository.findById(batch.getId()).orElseThrow();
             assertThat(sending.getStatus()).isEqualTo(NewsBatchStatus.SENDING);
             assertThat(sending.getSendStartedAt()).isEqualTo(sendAt);
@@ -398,13 +400,37 @@ class NewsApprovalServiceTest {
             service.finishSending(sent.getId(), false);
             entityManager.flush();
             NewsBatch failed = approvedBatchWithPush();
-            service.claimForSending(failed.getId(), LocalDateTime.now());
+            service.claimForSending(failed.getId(), failed.getSendAt());
             service.finishSending(failed.getId(), false);
             entityManager.flush();
             entityManager.clear();
 
             assertThat(batchRepository.findById(sent.getId()).orElseThrow().getStatus()).isEqualTo(NewsBatchStatus.SENT);
             assertThat(batchRepository.findById(failed.getId()).orElseThrow().getStatus()).isEqualTo(NewsBatchStatus.FAILED);
+        }
+
+        @Test
+        @DisplayName("장애로 밀린 두 회차가 같은 날 함께 발송 대상이 되면 하나만 보내고, 다른 회차는 실제 발송 시각 기준 하루 상한으로 미룬다")
+        void postponesOverdueBatchByActualSendStart() {
+            NewsBatch earlier = approvedBatchWithPush();
+            NewsBatch later = approvedBatchWithPush();
+            LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+            earlier.postpone(now.minusDays(2));
+            later.postpone(now.minusDays(1));
+            entityManager.flush();
+
+            Claim first = service.claimForSending(earlier.getId(), now);
+            Claim second = service.claimForSending(later.getId(), now);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(first).isEqualTo(Claim.CLAIMED);
+            assertThat(second).isEqualTo(Claim.POSTPONED);
+            NewsBatch postponed = batchRepository.findById(later.getId()).orElseThrow();
+            assertThat(postponed.getStatus()).isEqualTo(NewsBatchStatus.APPROVED);
+            assertThat(day(postponed.getSendAt())).isAfter(day(now));
+            assertThat(itemRepository.findAllByBatchId(later.getId()))
+                    .allSatisfy(item -> assertThat(item.getPublishedAt()).isEqualTo(postponed.getSendAt()));
         }
 
         @Test

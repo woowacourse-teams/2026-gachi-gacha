@@ -1,5 +1,6 @@
 package com.gachi.gacha.server.news.application;
 
+import com.gachi.gacha.server.news.application.NewsApprovalService.Claim;
 import com.gachi.gacha.server.news.application.dto.BatchView;
 import com.gachi.gacha.server.news.domain.NewsBatchStatus;
 import com.gachi.gacha.server.news.domain.NewsCandidate;
@@ -81,7 +82,11 @@ public class NewsPushService {
     }
 
     private void send(final Long batchId) {
-        if (!approvalService.claimForSending(batchId, LocalDateTime.now(clock))) {
+        Claim claim = approvalService.claimForSending(batchId, LocalDateTime.now(clock));
+        if (claim == Claim.POSTPONED) {
+            reporter.refresh(batchId);   // 상한 때문에 미뤘으면 슬랙의 발송 예정 시각을 다시 그린다
+        }
+        if (claim != Claim.CLAIMED) {
             return;
         }
         Outcome outcome;

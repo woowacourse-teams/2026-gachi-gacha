@@ -216,12 +216,21 @@ public class NewsApprovalService {
      */
     private LocalDateTime nextSendAt(final String topic, final Long excludeBatchId) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        List<Instant> scheduled = sendsCountedForLimit(topic, excludeBatchId);
+        return LocalDateTime.ofInstant(sendPolicy.nextSendAt(now, scheduled), clock.getZone());
+    }
+
+    /**
+     * 발송 상한을 셀 때 넣는 같은 주제의 다른 회차의 시각. 발송을 시작한 회차는 예정 시각이 아니라 실제로 보낸 시각(sendStartedAt)으로,
+     * 아직 보내지 않은 회차는 예정 시각으로 센다. 장애로 밀린 회차는 예정과 다른 날 나갔을 수 있기 때문이다.
+     */
+    private List<Instant> sendsCountedForLimit(final String topic, final Long excludeBatchId) {
         LocalDate monday = LocalDate.now(clock.withZone(properties.zone())).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDateTime weekStart = LocalDateTime.ofInstant(monday.atStartOfDay(properties.zone()).toInstant(), clock.getZone());
-        List<Instant> scheduled = batchRepository.findSendAtFrom(topic, weekStart, excludeBatchId).stream()
-                .map(sendAt -> sendAt.atZone(clock.getZone()).toInstant())
+        return batchRepository.findSendScheduleFrom(topic, weekStart, excludeBatchId).stream()
+                .map(batch -> batch.getSendStartedAt() != null ? batch.getSendStartedAt() : batch.getSendAt())
+                .map(at -> at.atZone(clock.getZone()).toInstant())
                 .toList();
-        return LocalDateTime.ofInstant(sendPolicy.nextSendAt(now, scheduled), clock.getZone());
     }
 
     /**
@@ -235,13 +244,29 @@ public class NewsApprovalService {
     /**
      * 발송하기 전에 발송 중으로 표시한다. 표시는 행을 잠그고 상태를 확인한 뒤 하므로 같은 회차를 두 곳에서 발송하는 일이 없다.
      *
-     * @return 이번에 표시했으면 true. 이미 다른 곳이 가져갔거나 승인된 상태가 아니면 false
+     * <p>승인할 때 정한 발송 시각은 하루·주 상한을 지키지만, 장애로 밀린 회차들이 복구 뒤 함께 나가면 상한을 넘을 수 있다.
+     * 그래서 보내기 직전에 다른 회차가 실제로 나간 시각을 기준으로 상한을 다시 확인하고, 넘으면 다음 가능한 시각으로 미룬다.
      */
     @Transactional
-    public boolean claimForSending(final Long batchId, final LocalDateTime now) {
+    public Claim claimForSending(final Long batchId, final LocalDateTime now) {
         Optional<NewsBatch> locked = batchRepository.findByIdForUpdate(batchId).filter(batch -> batch.getStatus() == NewsBatchStatus.APPROVED);
-        locked.ifPresent(batch -> batch.startSending(now));
-        return locked.isPresent();
+        if (locked.isEmpty()) {
+            return Claim.NOT_APPROVED;
+        }
+        NewsBatch batch = locked.get();
+        if (batch.getSendAt() != null && !hasRoomToSend(batch, now)) {
+            LocalDateTime next = nextSendAt(batch.getTopic(), batchId);
+            postponeTo(batch, next);
+            log.info("발송 상한을 넘어 신상 소식 발송을 미룸. batchId = {}, 다음 발송 = {}", batchId, next);
+            return Claim.POSTPONED;
+        }
+        batch.startSending(now);
+        return Claim.CLAIMED;
+    }
+
+    private boolean hasRoomToSend(final NewsBatch batch, final LocalDateTime now) {
+        List<Instant> others = sendsCountedForLimit(batch.getTopic(), batch.getId());
+        return sendPolicy.hasRoomOn(now.atZone(clock.getZone()).toInstant(), others);
     }
 
     /**
@@ -264,10 +289,14 @@ public class NewsApprovalService {
                 .filter(batch -> batch.getStatus() == NewsBatchStatus.APPROVED && batch.getSendAt() != null)
                 .ifPresent(batch -> {
                     LocalDateTime next = nextSendAt(batch.getTopic(), batchId);
-                    batch.postpone(next);
-                    itemRepository.reschedule(batchId, next, LocalDateTime.now(clock));
+                    postponeTo(batch, next);
                     log.info("신상 소식 발송 시각을 미룸. batchId = {}, 다음 발송 = {}", batchId, next);
                 });
+    }
+
+    private void postponeTo(final NewsBatch batch, final LocalDateTime next) {
+        batch.postpone(next);
+        itemRepository.reschedule(batch.getId(), next, LocalDateTime.now(clock));
     }
 
     /**
@@ -289,6 +318,18 @@ public class NewsApprovalService {
 
     private boolean isOpen(final NewsBatch batch) {
         return batch.getStatus() == NewsBatchStatus.AWAITING_APPROVAL && !batch.isDryRun();
+    }
+
+    /**
+     * 발송 중 표시 결과.
+     */
+    public enum Claim {
+        /** 발송 중으로 표시했다. 이제 보내면 된다 */
+        CLAIMED,
+        /** 하루·주 발송 상한이 차서 보내지 않고 다음 가능한 시각으로 미뤘다 */
+        POSTPONED,
+        /** 이미 다른 곳이 가져갔거나 승인된 상태가 아니다 */
+        NOT_APPROVED
     }
 
     /**

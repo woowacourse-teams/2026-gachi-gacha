@@ -58,6 +58,18 @@ class NewsSendPolicyTest {
         }
 
         @Test
+        @DisplayName("보내기 직전 확인: 그날이나 그 주의 상한이 찼으면 자리가 없고, 다른 날만 있으면 자리가 있다")
+        void hasRoomOnChecksDailyAndWeeklyLimit() {
+            List<Instant> sentToday = List.of(kst("2026-11-25T08:30"));
+            List<Instant> weekFull = List.of(kst("2026-11-23T09:00"), kst("2026-11-24T09:00"), kst("2026-11-26T09:00"));
+
+            assertThat(policy.hasRoomOn(kst("2026-11-25T11:00"), List.of())).isTrue();
+            assertThat(policy.hasRoomOn(kst("2026-11-25T11:00"), sentToday)).isFalse();
+            assertThat(policy.hasRoomOn(kst("2026-11-26T11:00"), sentToday)).isTrue();
+            assertThat(policy.hasRoomOn(kst("2026-11-25T11:00"), weekFull)).isFalse();
+        }
+
+        @Test
         @DisplayName("일요일 발송은 그 주에 센다. 월요일부터 새 주다")
         void weekStartsOnMonday() {
             List<Instant> sundayWeek = List.of(kst("2026-11-22T09:00"), kst("2026-11-21T09:00"), kst("2026-11-20T09:00"));
