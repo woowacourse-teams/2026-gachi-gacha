@@ -7,9 +7,11 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.TaskScheduler;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
@@ -18,7 +20,7 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @Configuration
 @EnableWebSocketMessageBroker
 @RequiredArgsConstructor
-public class WebSocketConfig implements WebSocketMessageBrokerConfigurer, DisposableBean {
+public class WebSocketConfig implements WebSocketMessageBrokerConfigurer, DisposableBean, Ordered {
 
     private static final long HEARTBEAT_INTERVAL_MILLIS = 10_000L;
     private static final int HEARTBEAT_POOL_SIZE = 1;
@@ -34,11 +36,15 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer, Dispos
     private ThreadPoolTaskScheduler heartbeatScheduler;
 
     @Override
+    public int getOrder() {
+        // Spring Boot의 WebSocket 설정 이후에 전용 실행기를 등록한다.
+        return Ordered.LOWEST_PRECEDENCE;
+    }
+
+    @Override
     public void registerStompEndpoints(final StompEndpointRegistry registry) {
         registry.addEndpoint("/ws")
-                .setAllowedOriginPatterns(
-                        corsProperty.allowedOriginPatternsAsArray()
-                );
+                .setAllowedOriginPatterns(corsProperty.allowedOriginPatternsAsArray());
         registry.setErrorHandler(stompErrorHandler);
     }
 
@@ -54,23 +60,29 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer, Dispos
 
     @Override
     public void configureClientInboundChannel(final ChannelRegistration registration) {
-        configureExecutor(registration, chatWebSocketChannelProperties.inbound());
+        registration.executor(createChannelExecutor(
+                chatWebSocketChannelProperties.inbound(), "stomp-inbound-"
+        ));
         registration.interceptors(stompAuthInterceptor, stompDestinationInterceptor);
     }
 
     @Override
     public void configureClientOutboundChannel(final ChannelRegistration registration) {
-        configureExecutor(registration, chatWebSocketChannelProperties.outbound());
+        registration.executor(createChannelExecutor(
+                chatWebSocketChannelProperties.outbound(), "stomp-outbound-"
+        ));
     }
 
-    private void configureExecutor(
-            final ChannelRegistration registration,
-            final ChatWebSocketChannelProperties.ExecutorProperties properties
+    private ThreadPoolTaskExecutor createChannelExecutor(
+            final ChatWebSocketChannelProperties.ExecutorProperties properties,
+            final String threadNamePrefix
     ) {
-        registration.taskExecutor()
-                .corePoolSize(properties.corePoolSize())
-                .maxPoolSize(properties.maxPoolSize())
-                .queueCapacity(properties.queueCapacity());
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(properties.corePoolSize());
+        executor.setMaxPoolSize(properties.maxPoolSize());
+        executor.setQueueCapacity(properties.queueCapacity());
+        executor.setThreadNamePrefix(threadNamePrefix);
+        return executor;
     }
 
     @Override
@@ -80,12 +92,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer, Dispos
         }
     }
 
-    /**
-     * heart-beat 전용 스케줄러는 Bean으로 등록하지 않는다.
-     * ThreadPoolTaskScheduler는 Executor 타입이라 Bean으로 노출되는 순간
-     * Spring Boot의 applicationTaskExecutor 자동 구성이 backoff 되어
-     * @Async 작업이 이 스레드 1개짜리 풀을 공유하게 된다.
-     */
     private TaskScheduler createHeartbeatScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(HEARTBEAT_POOL_SIZE);

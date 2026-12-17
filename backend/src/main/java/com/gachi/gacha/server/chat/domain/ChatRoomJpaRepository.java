@@ -74,18 +74,19 @@ public interface ChatRoomJpaRepository extends JpaRepository<ChatRoom, Long> {
                    partner.nickname AS "otherMemberNickname",
                    partner.profile_image_url AS "otherMemberProfileImageUrl",
                    partner.is_deleted AS "otherMemberDeleted",
-                   CASE WHEN EXISTS (
+                   EXISTS (
                        SELECT 1
                        FROM member_block block
                        WHERE (block.blocker_id = :memberId AND block.blocked_id = partner.id)
                           OR (block.blocker_id = partner.id AND block.blocked_id = :memberId)
-                   ) THEN true ELSE false END AS "blocked",
+                   ) AS "blocked",
                    room.last_message_preview AS "lastMessagePreview",
                    room.last_message_at AS "lastMessageAt",
                    GREATEST(room.last_message_sequence - my_membership.last_read_message_sequence, 0)
                        AS "unreadCount",
                    room.created_at AS "createdAt"
             FROM chat_room room
+            JOIN trade ON trade.id = room.trade_id
             LEFT JOIN chat_room_member my_membership
               ON my_membership.chat_room_id = room.id
              AND my_membership.member_id = :memberId
@@ -94,8 +95,6 @@ public interface ChatRoomJpaRepository extends JpaRepository<ChatRoom, Long> {
              AND partner_membership.member_id <> :memberId
             LEFT JOIN member partner
               ON partner.id = partner_membership.member_id
-            LEFT JOIN trade
-              ON trade.id = room.trade_id
             WHERE room.id = :roomId
             ORDER BY partner_membership.id ASC
             FETCH FIRST 1 ROW ONLY

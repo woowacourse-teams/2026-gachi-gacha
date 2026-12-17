@@ -40,7 +40,7 @@ public class NaverMemberClient implements OauthMemberClient {
     @Override
     public Member fetch(final String authCode, final String state) {
         NaverToken tokenInfo = fetchToken(authCode, state);
-        NaverIdTokenClaims claims = naverIdTokenValidator.validate(tokenInfo.idToken());
+        NaverIdTokenClaims claims = naverIdTokenValidator.validate(tokenInfo.idToken(), state);
         NaverProfileResponse profile = fetchProfile(tokenInfo.accessToken());
 
         return toMember(claims, profile);
@@ -51,7 +51,7 @@ public class NaverMemberClient implements OauthMemberClient {
                               final String codeVerifier, final String name) {
         NaverToken tokenInfo = fetchMobileToken(authCode, nonce, codeVerifier);
         validateNoError(tokenInfo);
-        NaverIdTokenClaims claims = naverIdTokenValidator.validate(tokenInfo.idToken(), nonce);
+        NaverIdTokenClaims claims = naverIdTokenValidator.validateMobile(tokenInfo.idToken(), nonce);
         NaverProfileResponse profile = fetchProfile(tokenInfo.accessToken());
         return toMember(claims, profile);
     }
