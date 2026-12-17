@@ -7,9 +7,11 @@ import com.gachi.gacha.server.notification.application.dto.NotificationInfo;
 import com.gachi.gacha.server.notification.application.dto.NotificationPageInfo;
 import com.gachi.gacha.server.notification.domain.Notification;
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
-import com.gachi.gacha.server.notification.domain.NotificationType;
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -50,22 +52,26 @@ public class NotificationService {
         return NotificationInfo.from(notification);
     }
 
+    /**
+     * 새로 저장된 추천 알림만 받는 회원 ID별로 반환한다. 이미 같은 글의 추천 알림이 있는 회원은 결과에 없다.
+     */
     @Transactional
-    public Optional<NotificationInfo> createTradeRecommendationNotification(
-            final Long receiverId,
+    public Map<Long, NotificationInfo> createTradeRecommendationNotifications(
+            final Collection<Long> receiverIds,
             final Long tradeId,
             final String tradeTitle
     ) {
-        if (hasTradeRecommendationNotification(receiverId, tradeId)) {
-            return Optional.empty();
+        if (receiverIds.isEmpty()) {
+            return Map.of();
         }
-        Notification notification = notificationJpaRepository.saveAndFlush(
-                Notification.ofTradeRecommendation(receiverId, tradeId, tradeTitle));
-        return Optional.of(NotificationInfo.from(notification));
-    }
-
-    public boolean hasTradeRecommendationNotification(final Long receiverId, final Long tradeId) {
-        return notificationJpaRepository.existsByReceiverIdAndTradeIdAndType(receiverId, tradeId, NotificationType.TRADE_RECOMMENDATION);
+        return notificationJpaRepository.insertNewTradeRecommendations(
+                        receiverIds,
+                        tradeId,
+                        Notification.TRADE_RECOMMENDATION_ACTOR_NAME,
+                        Notification.toPreview(tradeTitle),
+                        LocalDateTime.now())
+                .stream()
+                .collect(Collectors.toMap(Notification::getReceiverId, NotificationInfo::from));
     }
 
     public long getUnreadCount(final Long memberId) {

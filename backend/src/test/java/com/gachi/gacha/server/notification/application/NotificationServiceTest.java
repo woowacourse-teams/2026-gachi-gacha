@@ -12,6 +12,10 @@ import com.gachi.gacha.server.notification.application.dto.NotificationPageInfo;
 import com.gachi.gacha.server.notification.domain.Notification;
 import com.gachi.gacha.server.notification.domain.NotificationJpaRepository;
 import com.gachi.gacha.server.notification.domain.exception.NotificationNotFoundException;
+import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,6 +39,9 @@ class NotificationServiceTest {
     @Autowired
     private MemberJpaRepository memberJpaRepository;
 
+    @Autowired
+    private EntityManager entityManager;
+
     private Member receiver;
     private Member other;
 
@@ -42,6 +49,57 @@ class NotificationServiceTest {
     void setUp() {
         receiver = memberJpaRepository.save(Member.builder().nickname("receiver").build());
         other = memberJpaRepository.save(Member.builder().nickname("other").build());
+    }
+
+    @Nested
+    @DisplayName("추천 알림 일괄 생성")
+    class CreateTradeRecommendationNotifications {
+
+        @Test
+        @DisplayName("이미 알림이 있는 회원은 건너뛰고 새로 저장한 알림만 반환한다")
+        void skipsExisting() {
+            // given
+            Notification existing = notificationJpaRepository.saveAndFlush(
+                    Notification.ofTradeRecommendation(receiver.getId(), TRADE_ID, "처음 제목"));
+
+            // when
+            Map<Long, NotificationInfo> created = notificationService.createTradeRecommendationNotifications(
+                    List.of(receiver.getId(), other.getId()), TRADE_ID, "새 제목");
+
+            // then
+            assertThat(created).containsOnlyKeys(other.getId());
+            assertThat(notificationJpaRepository.findById(existing.getId()))
+                    .get().extracting(Notification::getPreview).isEqualTo("처음 제목");
+        }
+
+        @Test
+        @DisplayName("한 건씩 저장할 때와 같은 값으로 저장한다")
+        void savesSameValues() {
+            // given
+            String longTitle = "가".repeat(120);
+            Notification expected = Notification.ofTradeRecommendation(receiver.getId(), TRADE_ID, longTitle);
+            LocalDateTime before = LocalDateTime.now().minusSeconds(1);
+
+            // when
+            NotificationInfo info = notificationService.createTradeRecommendationNotifications(
+                    List.of(receiver.getId()), TRADE_ID, longTitle).get(receiver.getId());
+
+            // then
+            entityManager.clear();
+            Notification saved = notificationJpaRepository.findById(info.notificationId()).orElseThrow();
+            assertThat(saved).usingRecursiveComparison()
+                    .ignoringFields("id", "createdAt", "updatedAt").isEqualTo(expected);
+            assertThat(saved.getCreatedAt()).isBetween(before, LocalDateTime.now().plusSeconds(1));
+            assertThat(saved.getUpdatedAt()).isEqualTo(saved.getCreatedAt());
+            assertThat(info.title()).isEqualTo("관심 있을 만한 새 교환글");
+            assertThat(info.body()).isEqualTo("가".repeat(100));
+        }
+
+        @Test
+        @DisplayName("받을 회원이 없으면 저장하지 않는다")
+        void emptyReceivers() {
+            assertThat(notificationService.createTradeRecommendationNotifications(List.of(), TRADE_ID, "제목")).isEmpty();
+        }
     }
 
     @Nested

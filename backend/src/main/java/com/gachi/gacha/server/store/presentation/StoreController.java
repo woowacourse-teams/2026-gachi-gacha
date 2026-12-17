@@ -12,12 +12,14 @@ import com.gachi.gacha.server.store.presentation.dto.GachaSummaryResponse;
 import com.gachi.gacha.server.store.presentation.dto.StoreDetailResponse;
 import com.gachi.gacha.server.store.presentation.dto.StoreListResponse;
 import com.gachi.gacha.server.store.presentation.dto.StoreNearbyResponse;
+import com.gachi.gacha.server.store.presentation.dto.StoreSummaryResponse;
 import com.gachi.gacha.server.usecase.application.StoreGachaService;
 import com.gachi.gacha.server.usecase.application.dto.GachaSummaryInfo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
@@ -100,5 +102,18 @@ public class StoreController {
     ) {
         Page<GachaSummaryInfo> gachaSummaryInfos = storeGachaService.findGachasByStoreId(storeId, pageable);
         return BaseResponse.ok(gachaSummaryInfos.map(GachaSummaryResponse::from));
+    }
+
+    @Operation(summary = "매장 ID로 목록 조회")
+    @GetMapping(params = "storeIds")
+    public BaseResponse<List<StoreSummaryResponse>> readStoresByIds(
+            @Parameter(description = "매장 ID 목록. 최대 50개", example = "1,2,3")
+            @RequestParam("storeIds") final List<Long> storeIds
+    ) {
+        return BaseResponse.ok(storeService.findStoresByIds(storeIds)
+                .stream()
+                .map(StoreSummaryResponse::from)
+                .toList()
+        );
     }
 }
