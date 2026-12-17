@@ -24,6 +24,7 @@ import com.gachi.gacha.server.trade.domain.TradeStatus;
 import com.gachi.gacha.server.trade.domain.exception.CategoryNotFoundException;
 import com.gachi.gacha.server.trade.domain.exception.TradeAccessDeniedException;
 import com.gachi.gacha.server.trade.domain.exception.TradeNotFoundException;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -133,6 +134,7 @@ public class TradeService {
         trade.replaceCategories(findCategories(command.categoryIds()));
 
         List<String> imageUrls = replaceImages(trade, images);
+        tradeJpaRepository.incrementSearchRevision(tradeId, LocalDateTime.now());
         publisher.publishEvent(new TradeChangedEvent(tradeId));
         return TradeInfo.of(trade, imageUrls);
     }
@@ -143,6 +145,7 @@ public class TradeService {
         validateOwner(trade, memberId);
 
         trade.changeStatus(status);
+        tradeJpaRepository.incrementSearchRevision(tradeId, LocalDateTime.now());
         publisher.publishEvent(new TradeChangedEvent(tradeId));
         return TradeInfo.of(trade, findImageUrls(tradeId));
     }

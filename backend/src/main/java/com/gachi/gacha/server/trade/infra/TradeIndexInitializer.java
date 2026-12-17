@@ -1,14 +1,17 @@
 package com.gachi.gacha.server.trade.infra;
 
 import co.elastic.clients.elasticsearch.ElasticsearchClient;
+import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -17,11 +20,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class TradeIndexInitializer {
 
+    private static final int BATCH_SIZE = 500;
+
     @Value("${elasticsearch.index.trade}")
     private String INDEX;
 
-    private final TradeIndexService indexService;
+    private final TradeIndexFacade indexFacade;
     private final ElasticsearchClient esClient;
+    private final TradeJpaRepository tradeJpaRepository;
 
     @Async
     @EventListener(ApplicationReadyEvent.class)
@@ -50,11 +56,31 @@ public class TradeIndexInitializer {
 
     private void reindexOrRollbackIndex() throws IOException {
         try {
-            indexService.reindexAll();
+            reindexAll();
         } catch (Exception e) {
             rollbackIndex(e);
             throw e;
         }
+    }
+
+    // 배치마다 트랜잭션을 나눠야 조회한 엔티티가 전체 색인이 끝날 때까지 메모리에 쌓이지 않는다.
+    private void reindexAll() throws IOException {
+        long lastId = 0;
+        while (true) {
+            List<Long> ids = findNextIds(lastId);
+            if (ids.isEmpty()) {
+                return;
+            }
+            indexFacade.indexAll(ids);
+            lastId = ids.getLast();
+        }
+    }
+
+    private List<Long> findNextIds(final long lastId) {
+        if (indexFacade.isVersionedWritesEnabled()) {
+            return tradeJpaRepository.findIdsAfterIncludingDeleted(lastId, BATCH_SIZE);
+        }
+        return tradeJpaRepository.findIdsAfter(lastId, PageRequest.of(0, BATCH_SIZE));
     }
 
     private void rollbackIndex(final Exception e) {

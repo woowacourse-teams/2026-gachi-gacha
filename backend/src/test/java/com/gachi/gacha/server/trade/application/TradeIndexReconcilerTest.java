@@ -27,7 +27,7 @@ import co.elastic.clients.util.ObjectBuilder;
 import com.gachi.gacha.server.trade.domain.Trade;
 import com.gachi.gacha.server.trade.domain.TradeJpaRepository;
 import com.gachi.gacha.server.trade.infra.TradeIndexReconciler;
-import com.gachi.gacha.server.trade.infra.TradeIndexService;
+import com.gachi.gacha.server.trade.infra.TradeIndexFacade;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -56,7 +56,7 @@ class TradeIndexReconcilerTest {
     @Mock
     private ElasticsearchClient esClient;
     @Mock
-    private TradeIndexService tradeIndexService;
+    private TradeIndexFacade tradeIndexFacade;
     @Mock
     private TradeJpaRepository tradeJpaRepository;
 
@@ -83,7 +83,21 @@ class TradeIndexReconcilerTest {
 
         reconciler.reconcile();
 
-        verify(tradeIndexService).indexAll(List.of(1L, 2L, 3L));
+        verify(tradeIndexFacade).indexAll(List.of(1L, 2L, 3L));
+        verify(esClient, never()).bulk(any(BulkRequest.class));
+    }
+
+    @Test
+    @DisplayName("버전 색인을 사용하면 전체 동기화에서 과거에 삭제된 거래도 색인 대상으로 전달한다")
+    void reconcile_passesDeletedTradesToTheVersionedWriter() throws Exception {
+        when(tradeIndexFacade.isVersionedWritesEnabled()).thenReturn(true);
+        when(tradeJpaRepository.findIdsAfterIncludingDeleted(0L, 500)).thenReturn(List.of(1L, 2L));
+
+        reconciler.reconcile();
+
+        verify(tradeIndexFacade).indexAll(List.of(1L, 2L));
+        verify(tradeJpaRepository).findIdsAfterIncludingDeleted(2L, 500);
+        verify(tradeJpaRepository, never()).findIdsAfter(eq(0L), any(Pageable.class));
         verify(esClient, never()).bulk(any(BulkRequest.class));
     }
 
@@ -144,11 +158,11 @@ class TradeIndexReconcilerTest {
         when(tradeJpaRepository.findIdsAfter(eq(0L), any(Pageable.class))).thenReturn(List.of(1L, 2L));
         when(tradeJpaRepository.findIdsAfter(eq(2L), any(Pageable.class))).thenReturn(List.of(3L));
         when(tradeJpaRepository.findIdsAfter(eq(3L), any(Pageable.class))).thenReturn(List.of());
-        doThrow(new IllegalStateException("색인 실패")).when(tradeIndexService).indexAll(List.of(1L, 2L));
+        doThrow(new IllegalStateException("색인 실패")).when(tradeIndexFacade).indexAll(List.of(1L, 2L));
 
         assertThatCode(() -> reconciler.reconcile()).doesNotThrowAnyException();
 
-        verify(tradeIndexService).indexAll(List.of(3L));
+        verify(tradeIndexFacade).indexAll(List.of(3L));
     }
 
     @Test
@@ -222,7 +236,7 @@ class TradeIndexReconcilerTest {
     @DisplayName("syncRecent: 한 배치라도 실패하면 기준 시각을 전진시키지 않는다")
     void syncRecent_doesNotAdvanceLastSyncedAt_onFailure() throws Exception {
         when(tradeJpaRepository.findIdsModifiedAfter(any())).thenReturn(List.of(1L, 2L));
-        doThrow(new IllegalStateException("색인 실패")).when(tradeIndexService).indexAll(anyList());
+        doThrow(new IllegalStateException("색인 실패")).when(tradeIndexFacade).indexAll(anyList());
 
         reconciler.syncRecent();
 
@@ -237,7 +251,7 @@ class TradeIndexReconcilerTest {
 
         reconciler.syncRecent();
 
-        verify(tradeIndexService, times(3)).indexAll(anyList());   // 500 + 500 + 200
+        verify(tradeIndexFacade, times(3)).indexAll(anyList());   // 500 + 500 + 200
     }
 
     @Test
@@ -259,7 +273,7 @@ class TradeIndexReconcilerTest {
     void reconcile_doesNotAdvanceLastSyncedAt_onBatchFailure() throws Exception {
         when(tradeJpaRepository.findIdsAfter(eq(0L), any(Pageable.class))).thenReturn(List.of(1L, 2L));
         when(tradeJpaRepository.findIdsAfter(eq(2L), any(Pageable.class))).thenReturn(List.of());
-        doThrow(new IllegalStateException("색인 실패")).when(tradeIndexService).indexAll(List.of(1L, 2L));
+        doThrow(new IllegalStateException("색인 실패")).when(tradeIndexFacade).indexAll(List.of(1L, 2L));
 
         reconciler.reconcile();
 

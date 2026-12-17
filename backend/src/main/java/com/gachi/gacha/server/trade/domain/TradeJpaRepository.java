@@ -7,11 +7,10 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -56,12 +55,41 @@ public interface TradeJpaRepository extends JpaRepository<Trade, Long>, JpaSpeci
             "WHERE t.id IN :ids")
     List<Trade> findByIdsWithCategories(@Param("ids") final List<Long> ids);
 
-    @Query("SELECT t.id FROM Trade t")
-    Slice<Long> findTradeIds(PageRequest id);
-
     @Query("select t.id from Trade t where t.id > :lastId order by t.id")
     List<Long> findIdsAfter(@Param("lastId") final Long lastId, final Pageable pageable);
 
-    @Query("select t.id from Trade t where t.updatedAt >= :since order by t.id")
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            UPDATE trade
+            SET search_revision = search_revision + 1, updated_at = GREATEST(updated_at, :updatedAt)
+            WHERE id = :id AND is_deleted = false
+            """, nativeQuery = true)
+    void incrementSearchRevision(@Param("id") final Long id, @Param("updatedAt") final LocalDateTime updatedAt);
+
+    @Query(value = """
+            SELECT id FROM trade WHERE id > :lastId ORDER BY id LIMIT :limit
+            """, nativeQuery = true)
+    List<Long> findIdsAfterIncludingDeleted(@Param("lastId") final long lastId, @Param("limit") final int limit);
+
+    @Query(value = """
+            SELECT id, search_revision AS "searchRevision"
+            FROM trade WHERE is_deleted = true AND id IN (:ids)
+            """, nativeQuery = true)
+    List<DeletedSearchRevision> findDeletedSearchRevisions(@Param("ids") final List<Long> ids);
+
+    interface DeletedSearchRevision {
+        long getId();
+
+        long getSearchRevision();
+    }
+
+    // 증분 동기화에서 삭제된 글도 찾을 수 있도록 엔티티의 @SQLRestriction을 우회한다.
+    @Query(value = """
+            SELECT id
+            FROM trade
+            WHERE (is_deleted = false AND updated_at >= :since)
+                OR (is_deleted = true AND deleted_at >= :since)
+            ORDER BY id
+            """, nativeQuery = true)
     List<Long> findIdsModifiedAfter(@Param("since") final LocalDateTime since);
 }

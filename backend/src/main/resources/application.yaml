@@ -152,10 +152,19 @@ elasticsearch:
   index:
     gacha: ${ELASTIC_GACHA_INDEX}
     trade: ${ELASTIC_TRADE_INDEX}
+  trade:
+    versioned-writes: ${ELASTIC_TRADE_VERSIONED_WRITES:false}
+  # 검색 서버 장애가 쓰기까지 막지 않도록 사용자가 요청한 검색에만 거는 제한. 넘으면 503으로 응답한다.
+  search:
+    connect-timeout: ${ELASTIC_SEARCH_CONNECT_TIMEOUT:500ms}
+    read-timeout: ${ELASTIC_SEARCH_READ_TIMEOUT:1s}
+    connection-request-timeout: ${ELASTIC_SEARCH_CONNECTION_REQUEST_TIMEOUT:500ms}
+    max-concurrent: ${ELASTIC_SEARCH_MAX_CONCURRENT:10}
+    max-wait: ${ELASTIC_SEARCH_MAX_WAIT:100ms}
   schedule:
       reconcile-cron: ${ELASTIC_TRADE_RECONCILE_CRON:0 0 9 * * *}
       reconcile-zone: ${ELASTIC_TRADE_RECONCILE_ZONE:Asia/Seoul}
-      sync-fixed-delay: ${ELASTIC_TRADE_SYNC_FIXED_DELAY:PT5M}
+      sync-fixed-delay: ${ELASTIC_TRADE_SYNC_FIXED_DELAY:PT1M}
       sync-initial-delay: ${ELASTIC_TRADE_SYNC_INITIAL_DELAY:PT1M}
       inference-fixed-delay: ${ELASTIC_TRADE_INFERENCE_FIXED_DELAY:PT5M}
       inference-initial-delay: ${ELASTIC_TRADE_INFERENCE_INITIAL_DELAY:PT1M}

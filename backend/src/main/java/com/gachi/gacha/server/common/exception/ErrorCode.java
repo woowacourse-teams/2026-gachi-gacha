@@ -101,6 +101,7 @@ public enum ErrorCode {
 
     //elastic search
     ELASTICSEARCH_INDEX_FAILED(HttpStatus.BAD_GATEWAY, "ES001", "검색 색인 처리에 실패했습니다."),
+    SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "ES002", "지금은 검색을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."),
 
     //news
     NEWS_BATCH_STATE_CONFLICT(HttpStatus.CONFLICT, "NWE001", "신상 소식 회차 상태가 맞지 않아 처리할 수 없습니다."),
