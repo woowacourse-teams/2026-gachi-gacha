@@ -172,6 +172,8 @@ favorite:
   signal:
     half-life-days: 30          # 반감기
     inference-accept-score: 0.0 # 추론 카테고리를 신호로 받아들이는 최소 점수
+    outbox:
+      poll-delay: ${FAVORITE_SIGNAL_OUTBOX_POLL_DELAY:PT5S} # 신호 갱신 할 일을 조회하는 간격
   push:
     daily-limit: 3
 notification:

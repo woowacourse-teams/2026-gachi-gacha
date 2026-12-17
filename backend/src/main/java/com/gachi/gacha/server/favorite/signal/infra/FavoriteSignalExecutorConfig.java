@@ -11,8 +11,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
  * <p>스레드는 2개로 시작한다. 알림 풀(4개)과 합쳐 커넥션을 최대 6개까지 쓰므로 API 와 채팅에 4개가 남는다.
  * 1개로 두면 오래 걸리는 갱신 하나가 나머지를 모두 막는다.
  *
- * <p>버려진 갱신은 다시 시도되지 않아 찜과 신호가 어긋난 채 남는다. 그래서 큐 크기를 제한하지 않는다.
- * 큐가 가득 차지 않으면 스레드는 코어 수를 넘겨 늘어나지 않으므로 코어와 최대 수를 같게 둔다.
+ * <p>FavoriteSignalOutboxWorker 가 빈 스레드 수만큼만 작업을 넘기므로 큐에는 거의 쌓이지 않는다.
+ * 종료할 때까지 끝나지 않은 작업은 outbox 에 남아 있어 다시 뜬 서버가 처리한다.
  */
 @Configuration
 public class FavoriteSignalExecutorConfig {

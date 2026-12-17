@@ -36,7 +36,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 실제 이벤트와 비동기 풀을 거쳐, 락 대기가 몰려도 다른 요청이 쓸 DB 커넥션이 남는지 확인한다. */
+/** 실제 이벤트와 outbox 워커를 거쳐, 락 대기가 몰려도 다른 요청이 쓸 DB 커넥션이 남는지 확인한다. */
 @SpringBootTest
 class FavoriteSignalConnectionUsageTest {
 
@@ -66,6 +66,9 @@ class FavoriteSignalConnectionUsageTest {
     private ApplicationEventPublisher publisher;
 
     @Autowired
+    private FavoriteSignalOutboxWorker worker;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -88,6 +91,7 @@ class FavoriteSignalConnectionUsageTest {
                         advisoryLock.acquire(memberId, FavoriteType.TRADE, fixture.tradeId()));
                 transactions.executeWithoutResult(inner -> fixture.memberIds().forEach(memberId ->
                         publisher.publishEvent(new TradeFavoriteChangedEvent(memberId, fixture.tradeId(), true))));
+                worker.poll();
 
                 await("락을 기다리는 갱신 작업",
                         () -> countWaiters() >= FavoriteSignalExecutorConfig.POOL_SIZE);

@@ -32,15 +32,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 영수증(favorite_signal)을 만들고 지운다. 항상 "그 대상의 신호를 지우고 다시 넣는" 방식이라
- * 같은 이벤트가 몇 번 처리돼도 결과가 같다(멱등).
- *
- * 이벤트 리스너(AFTER_COMMIT)에서 호출되므로 REQUIRES_NEW 가 필요하다.
- * 기존 트랜잭션은 이미 끝났기 때문에 REQUIRED 로 두면 변경이 커밋되지 않는다.
+ * 같은 할 일이 몇 번 처리돼도 결과가 같다(멱등). FavoriteSignalOutboxWorker 가 호출한다.
  */
 @Slf4j
 @Service
@@ -78,7 +74,7 @@ public class FavoriteSignalService {
     private double keywordWeight;
 
     /** 찜 등록 직후: 이 사용자의 이 글에 대한 신호를 만든다. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void rebuildForTradeFavorite(final Long memberId, final Long tradeId) {
         favoriteSignalAdvisoryLock.acquire(memberId, FavoriteType.TRADE, tradeId);
         List<TradeFavorite> favorites = tradeFavoriteJpaRepository.findByMemberIdAndTradeId(memberId, tradeId)
@@ -87,7 +83,7 @@ public class FavoriteSignalService {
         replaceTradeSignals(tradeId, List.of(memberId), favorites);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void rebuildForGachaFavorite(final Long memberId, final Long gachaId) {
         favoriteSignalAdvisoryLock.acquire(memberId, FavoriteType.GACHA, gachaId);
         GachaFavorite favorite = gachaFavoriteJpaRepository.findByMemberIdAndGachaId(memberId, gachaId).orElse(null);
@@ -109,7 +105,7 @@ public class FavoriteSignalService {
         saveSignals(memberId, FavoriteType.GACHA, gachaId, items, favorite.getCreatedAt());
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void rebuildForStoreFavorite(final Long memberId, final Long storeId) {
         favoriteSignalAdvisoryLock.acquire(memberId, FavoriteType.STORE, storeId);
         StoreFavorite favorite = storeFavoriteJpaRepository.findByMemberIdAndStoreId(memberId, storeId).orElse(null);
@@ -140,7 +136,7 @@ public class FavoriteSignalService {
     }
 
     /** 추론 완료 직후: 그 글을 찜한 모든 사용자의 신호를 다시 만든다. 처리한 사용자 수를 반환한다. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void rebuildForTrade(final Long tradeId) {
         List<TradeFavorite> favorites = tradeFavoriteJpaRepository.findByTradeId(tradeId);
         if (favorites.isEmpty()) {
@@ -155,7 +151,7 @@ public class FavoriteSignalService {
                 favoriteSignalAdvisoryLock.acquire(memberId, FavoriteType.TRADE, tradeId));
 
         // Re-read after locking so a concurrent unfavorite is reflected. New favorites that
-        // appeared after the first snapshot are handled by their own after-commit event.
+        // appeared after the first snapshot are handled by their own outbox task.
         List<TradeFavorite> currentFavorites = tradeFavoriteJpaRepository.findByTradeId(tradeId).stream()
                 .filter(favorite -> memberIds.contains(favorite.getMember().getId()))
                 .toList();
