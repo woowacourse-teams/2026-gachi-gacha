@@ -52,8 +52,10 @@ public class TradeFavoriteService {
 
     @Transactional
     public void remove(final Long memberId, final Long tradeId) {
-        tradeFavoriteJpaRepository.deleteByMemberIdAndTradeId(memberId, tradeId);
-        publisher.publishEvent(new TradeFavoriteChangedEvent(memberId, tradeId, false));
+        int deleted = tradeFavoriteJpaRepository.deleteByMemberIdAndTradeId(memberId, tradeId);
+        if (deleted > 0) {
+            publisher.publishEvent(new TradeFavoriteChangedEvent(memberId, tradeId, false));
+        }
     }
 
     /** 상세 응답의 favorite 표시용. 비로그인(memberId == null)이면 false. */

@@ -44,7 +44,9 @@ public class StoreFavoriteService {
 
     @Transactional
     public void remove(final Long memberId, final Long storeId) {
-        favorites.deleteByMemberIdAndStoreId(memberId, storeId);
-        publisher.publishEvent(new StoreFavoriteChangedEvent(memberId, storeId, false));
+        int deleted = favorites.deleteByMemberIdAndStoreId(memberId, storeId);
+        if (deleted > 0) {
+            publisher.publishEvent(new StoreFavoriteChangedEvent(memberId, storeId, false));
+        }
     }
 }
