@@ -225,6 +225,10 @@ class NewsItemJpaRepositoryTest {
         assertThat(publishedAfter(older.getPublishedAt())).containsExactly(newer.getId());
         assertThat(publishedAfter(newer.getPublishedAt())).isEmpty();
         assertThat(itemRepository.findVisibleIds("OTHER_TOPIC", NOW, HIDE_BEFORE, HIDE_BEFORE.atStartOfDay(), Limit.of(1))).isEmpty();
+        assertThat(itemRepository.existsVisible(TOPIC, NOW, HIDE_BEFORE)).isTrue();
+        assertThat(itemRepository.existsVisible("OTHER_TOPIC", NOW, HIDE_BEFORE)).isFalse();
+        assertThat(itemRepository.existsVisiblePublishedAfter(TOPIC, NOW, HIDE_BEFORE, older.getPublishedAt())).isTrue();
+        assertThat(itemRepository.existsVisiblePublishedAfter(TOPIC, NOW, HIDE_BEFORE, newer.getPublishedAt())).isFalse();
     }
 
     @Test

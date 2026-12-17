@@ -65,6 +65,25 @@ public interface NewsItemJpaRepository extends JpaRepository<NewsItem, Long> {
     );
 
     /**
+     * 목록에 보이는 소식이 하나라도 있는지. 하나만 읽고 멈춘다.
+     */
+    default boolean existsVisible(final String topic, final LocalDateTime now, final LocalDate hideBefore) {
+        return !findVisibleIds(topic, now, hideBefore, hideBefore.atStartOfDay(), Limit.of(1)).isEmpty();
+    }
+
+    /**
+     * 목록에 보이는 소식 중 {@code after} 보다 늦게 공개된 소식이 있는지. 하나만 읽고 멈춘다.
+     */
+    default boolean existsVisiblePublishedAfter(
+            final String topic,
+            final LocalDateTime now,
+            final LocalDate hideBefore,
+            final LocalDateTime after
+    ) {
+        return !findVisibleIdsPublishedAfter(topic, now, hideBefore, hideBefore.atStartOfDay(), after, Limit.of(1)).isEmpty();
+    }
+
+    /**
      * 이미 공개된 링크. 같은 링크의 소식이 다시 수집돼도 승인 요청에 올리지 않으려고 찾는다.
      */
     @Query("select item.linkKey from NewsItem item where item.topic = :topic and item.linkKey in :linkKeys")

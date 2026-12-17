@@ -16,7 +16,6 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -84,10 +83,9 @@ public class NewsService {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate hideBefore = hideBefore();
         if (lastViewedAt == null) {
-            return !itemRepository.findVisibleIds(topic, now, hideBefore, hideBefore.atStartOfDay(), Limit.of(1)).isEmpty();
+            return itemRepository.existsVisible(topic, now, hideBefore);
         }
-        return !itemRepository.findVisibleIdsPublishedAfter(topic, now, hideBefore, hideBefore.atStartOfDay(), lastViewedAt, Limit.of(1))
-                .isEmpty();
+        return itemRepository.existsVisiblePublishedAfter(topic, now, hideBefore, lastViewedAt);
     }
 
     /**
