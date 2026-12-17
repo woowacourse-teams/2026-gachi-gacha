@@ -71,6 +71,12 @@ public class FavoriteSignalOutboxService {
         return exhausted;
     }
 
+    /** 포기했던 할 일을 limit 개까지 한 번씩만 더 시도하게 한다. 또 실패하면 바로 FAILED 로 돌아간다. */
+    @Transactional
+    public int retryFailed(final int limit) {
+        return outboxJpaRepository.reopenFailed(MAX_ATTEMPTS - 1, limit, LocalDateTime.now());
+    }
+
     /** 30초, 2분, 8분, 32분. 잠깐의 장애에 시도를 다 쓰지 않도록 간격을 늘린다. */
     private Duration retryDelay(final int attemptCount) {
         return FIRST_RETRY_DELAY.multipliedBy((long) Math.pow(RETRY_DELAY_MULTIPLIER, attemptCount - 1));

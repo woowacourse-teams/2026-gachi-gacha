@@ -30,6 +30,7 @@ class FavoriteSignalOutboxWorkerTest {
 
     private static final Long MEMBER_ID = 1L;
     private static final long TIMEOUT_MILLIS = 3000;
+    private static final int FAILED_RETRY_LIMIT = 7;
 
     private final FavoriteSignalOutboxService outboxService = mock(FavoriteSignalOutboxService.class);
     private final FavoriteSignalService signals = mock(FavoriteSignalService.class);
@@ -40,7 +41,7 @@ class FavoriteSignalOutboxWorkerTest {
     void setUp() {
         executor = new FavoriteSignalExecutorConfig().favoriteSignalExecutor();
         executor.initialize();
-        worker = new FavoriteSignalOutboxWorker(outboxService, signals, executor);
+        worker = new FavoriteSignalOutboxWorker(outboxService, signals, executor, FAILED_RETRY_LIMIT);
     }
 
     @AfterEach
@@ -122,6 +123,14 @@ class FavoriteSignalOutboxWorkerTest {
         worker.poll();
 
         verify(outboxService, times(2)).claim(FavoriteSignalExecutorConfig.POOL_SIZE);
+    }
+
+    @Test
+    @DisplayName("실패한 할 일은 설정한 개수까지만 되돌린다")
+    void retryFailed_usesConfiguredLimit() {
+        worker.retryFailed();
+
+        verify(outboxService).retryFailed(FAILED_RETRY_LIMIT);
     }
 
     @Test

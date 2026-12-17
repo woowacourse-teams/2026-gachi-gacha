@@ -38,6 +38,7 @@ class FavoriteSignalOutboxRecoveryTest {
     private static final String KEYWORD = "치이카와";
     private static final long TIMEOUT_SECONDS = 10;
     private static final int CLAIM_ALL = 100;
+    private static final long OTHER_TRADE_ID = Long.MAX_VALUE;
 
     @Autowired
     private FavoriteSignalOutboxWorker worker;
@@ -158,6 +159,51 @@ class FavoriteSignalOutboxRecoveryTest {
     }
 
     @Test
+    @DisplayName("포기한 할 일을 다시 시도해 성공하면 신호가 찜 상태와 맞는다")
+    void retryFailed_recoversSignals() {
+        favorites.add(memberId, tradeId);
+        giveUp(tradeId);
+
+        worker.retryFailed();
+        assertThat(status()).isEqualTo("PENDING");
+        worker.poll();
+
+        await(() -> status().equals("DONE"));
+        assertThat(findSignals()).containsExactly(KEYWORD);
+    }
+
+    @Test
+    @DisplayName("되돌린 할 일이 또 실패하면 한 번 만에 FAILED로 돌아간다")
+    void retryFailed_triesOnlyOnce() {
+        favorites.add(memberId, tradeId);
+        giveUp(tradeId);
+
+        worker.retryFailed();
+
+        assertThat(outboxService.fail(claimMine(), new IllegalStateException("갱신 실패"))).isTrue();
+        assertThat(status()).isEqualTo("FAILED");
+    }
+
+    @Test
+    @DisplayName("개수를 제한하면 오래전에 시도한 할 일부터 되돌린다")
+    void retryFailed_reopensOldestWithinLimit() {
+        favorites.add(memberId, tradeId);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                outboxService.enqueue(memberId, FavoriteType.TRADE, OTHER_TRADE_ID));
+        giveUp(tradeId);
+        giveUp(OTHER_TRADE_ID);
+        jdbc.update("update favorite_signal_outbox set updated_at = '2000-01-01' where member_id = ? and target_id = ?",
+                memberId, OTHER_TRADE_ID);
+
+        assertThat(outboxService.retryFailed(1)).isEqualTo(1);
+
+        assertThat(status()).isEqualTo("FAILED");
+        assertThat(jdbc.queryForObject(
+                "select status from favorite_signal_outbox where member_id = ? and target_id = ?",
+                String.class, memberId, OTHER_TRADE_ID)).isEqualTo("PENDING");
+    }
+
+    @Test
     @DisplayName("다른 워커가 고르는 중인 할 일은 기다리지 않고 건너뛴다")
     void lockedTask_isSkipped() {
         favorites.add(memberId, tradeId);
@@ -188,6 +234,13 @@ class FavoriteSignalOutboxRecoveryTest {
     private void makeDue() {
         jdbc.update("update favorite_signal_outbox set next_attempt_at = ? where member_id = ?",
                 LocalDateTime.now().minusSeconds(1), memberId);
+    }
+
+    private void giveUp(final Long targetId) {
+        jdbc.update("""
+                update favorite_signal_outbox set status = 'FAILED', attempt_count = ?, last_error = 'timeout'
+                where member_id = ? and target_id = ?
+                """, FavoriteSignalOutboxService.MAX_ATTEMPTS, memberId, targetId);
     }
 
     private String status() {

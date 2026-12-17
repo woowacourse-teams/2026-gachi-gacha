@@ -92,4 +92,30 @@ public interface FavoriteSignalOutboxJpaRepository extends JpaRepository<Favorit
             @Param("lastError") final String lastError,
             @Param("now") final LocalDateTime now
     );
+
+    /**
+     * FAILED 할 일을 오래전에 시도한 것부터 limit 개까지 PENDING 으로 되돌리고 되돌린 개수를 반환한다.
+     * 서버 여러 대가 동시에 실행해도 같은 행을 두 번 되돌리지 않는다.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE favorite_signal_outbox
+            SET status = 'PENDING',
+                attempt_count = :attemptCount,
+                next_attempt_at = :now,
+                updated_at = :now
+            WHERE id IN (
+                SELECT id
+                FROM favorite_signal_outbox
+                WHERE status = 'FAILED'
+                ORDER BY updated_at, id
+                LIMIT :limit
+                FOR UPDATE SKIP LOCKED
+            )
+            """, nativeQuery = true)
+    int reopenFailed(
+            @Param("attemptCount") final int attemptCount,
+            @Param("limit") final int limit,
+            @Param("now") final LocalDateTime now
+    );
 }

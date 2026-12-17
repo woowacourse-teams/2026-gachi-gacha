@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.concurrent.Semaphore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
@@ -25,16 +26,19 @@ public class FavoriteSignalOutboxWorker {
     private final FavoriteSignalOutboxService outboxService;
     private final FavoriteSignalService favoriteSignalService;
     private final ThreadPoolTaskExecutor executor;
+    private final int failedRetryLimit;
     private final Semaphore idleThreads = new Semaphore(FavoriteSignalExecutorConfig.POOL_SIZE);
 
     public FavoriteSignalOutboxWorker(
             final FavoriteSignalOutboxService outboxService,
             final FavoriteSignalService favoriteSignalService,
-            @Qualifier(FavoriteSignalExecutorConfig.EXECUTOR_NAME) final ThreadPoolTaskExecutor executor
+            @Qualifier(FavoriteSignalExecutorConfig.EXECUTOR_NAME) final ThreadPoolTaskExecutor executor,
+            @Value("${favorite.signal.outbox.failed-retry.limit}") final int failedRetryLimit
     ) {
         this.outboxService = outboxService;
         this.favoriteSignalService = favoriteSignalService;
         this.executor = executor;
+        this.failedRetryLimit = failedRetryLimit;
     }
 
     @Scheduled(
@@ -57,6 +61,24 @@ public class FavoriteSignalOutboxWorker {
             log.error("관심 신호 할 일을 가져오지 못했습니다.", e);
         } finally {
             idleThreads.release(idle - started);
+        }
+    }
+
+    /**
+     * 시도를 모두 쓴 할 일도 주기적으로 다시 시도해 찜과 신호를 맞춘다.
+     * 새로 들어온 할 일이 밀리지 않도록 한 번에 되돌리는 개수를 제한한다. 처리는 다음 poll() 이 맡는다.
+     */
+    @Scheduled(
+            fixedDelayString = "${favorite.signal.outbox.failed-retry.fixed-delay}",
+            initialDelayString = "${favorite.signal.outbox.failed-retry.initial-delay}")
+    public void retryFailed() {
+        try {
+            int reopened = outboxService.retryFailed(failedRetryLimit);
+            if (reopened > 0) {
+                log.info("실패한 관심 신호 할 일 {}건을 다시 시도합니다.", reopened);
+            }
+        } catch (Exception e) {
+            log.error("실패한 관심 신호 할 일을 되돌리지 못했습니다.", e);
         }
     }
 

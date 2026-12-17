@@ -174,6 +174,10 @@ favorite:
     inference-accept-score: 0.0 # 추론 카테고리를 신호로 받아들이는 최소 점수
     outbox:
       poll-delay: ${FAVORITE_SIGNAL_OUTBOX_POLL_DELAY:PT5S} # 신호 갱신 할 일을 조회하는 간격
+      failed-retry: # 시도를 모두 쓴 할 일(FAILED)을 다시 시도한다
+        fixed-delay: ${FAVORITE_SIGNAL_OUTBOX_FAILED_RETRY_FIXED_DELAY:PT1H}
+        initial-delay: ${FAVORITE_SIGNAL_OUTBOX_FAILED_RETRY_INITIAL_DELAY:PT1M}
+        limit: ${FAVORITE_SIGNAL_OUTBOX_FAILED_RETRY_LIMIT:100} # 한 번에 다시 시도하는 최대 개수
   push:
     daily-limit: 3
 notification:

@@ -105,6 +105,10 @@ favorite:
     inference-accept-score: 0.0 # 추론 카테고리를 신호로 받아들이는 최소 점수
     outbox:
       poll-delay: PT1H # 테스트가 직접 poll()을 호출하도록 자동 조회는 사실상 끈다
+      failed-retry:
+        fixed-delay: PT1H
+        initial-delay: PT1H
+        limit: 100
 notification:
   trade-recommendation:
     max-age-days: ${TRADE_RECOMMENDATION_MAX_AGE_DAYS:7}
