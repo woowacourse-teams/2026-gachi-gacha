@@ -7,14 +7,14 @@ import lombok.Builder;
 public record StoreSummaryResponse(
         Long storeId,
         String name,
-        String thumbnail,
+        String thumbnailUrl,
         String address
 ) {
     public static StoreSummaryResponse from(StoreSummaryInfo storeSummaryInfo) {
         return StoreSummaryResponse.builder()
                 .storeId(storeSummaryInfo.storeId())
                 .name(storeSummaryInfo.name())
-                .thumbnail(storeSummaryInfo.thumbnailUrl())
+                .thumbnailUrl(storeSummaryInfo.thumbnailUrl())
                 .address(storeSummaryInfo.address())
                 .build();
     }
