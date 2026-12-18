@@ -7,6 +7,7 @@ import java.util.concurrent.Semaphore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
@@ -53,7 +54,13 @@ public class FavoriteSignalOutboxWorker {
         try {
             List<FavoriteSignalOutbox> tasks = outboxService.claim(idle);
             for (FavoriteSignalOutbox task : tasks) {
-                executor.execute(() -> runUntilEmpty(task));
+                try {
+                    executor.execute(() -> runUntilEmpty(task));
+                } catch (TaskRejectedException e) {
+                    // 넘기지 못한 할 일은 가져간 시간이 지나면 다시 조회된다.
+                    log.warn("관심 신호 실행기가 작업을 받지 않아 {}건을 다음 조회로 미룹니다.", tasks.size() - started);
+                    break;
+                }
                 started++;
             }
         } catch (Exception e) {
