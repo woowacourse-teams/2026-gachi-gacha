@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /** 워커가 할 일을 나눠 받고 이어서 처리하는 흐름. DB 동작은 FavoriteSignalOutboxRecoveryTest 에서 확인한다. */
@@ -123,6 +124,27 @@ class FavoriteSignalOutboxWorkerTest {
         worker.poll();
 
         verify(outboxService, times(2)).claim(FavoriteSignalExecutorConfig.POOL_SIZE);
+    }
+
+    @Test
+    @DisplayName("실행기가 작업을 거절하면 넘기지 못한 만큼 스레드 자리를 되돌려 다음 조회 때 다시 가져온다")
+    void rejectedTask_releasesThreads() {
+        ThreadPoolTaskExecutor rejecting = mock(ThreadPoolTaskExecutor.class);
+        willAnswer(invocation -> null)
+                .willThrow(new TaskRejectedException("대기열 가득 참"))
+                .given(rejecting).execute(any(Runnable.class));
+        FavoriteSignalOutboxWorker rejectingWorker =
+                new FavoriteSignalOutboxWorker(outboxService, signals, rejecting, FAILED_RETRY_LIMIT);
+        FavoriteSignalOutbox accepted = task(MEMBER_ID, FavoriteType.TRADE, 10L);
+        FavoriteSignalOutbox rejected = task(MEMBER_ID, FavoriteType.TRADE, 20L);
+        given(outboxService.claim(FavoriteSignalExecutorConfig.POOL_SIZE)).willReturn(List.of(accepted, rejected));
+        given(outboxService.claim(1)).willReturn(List.of());
+
+        rejectingWorker.poll();
+        rejectingWorker.poll();
+
+        // 받아 준 작업은 아직 실행 중이므로 거절된 한 자리만 돌아온다.
+        verify(outboxService).claim(1);
     }
 
     @Test

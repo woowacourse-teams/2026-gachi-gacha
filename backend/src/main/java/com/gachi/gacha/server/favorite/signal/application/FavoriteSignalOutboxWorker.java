@@ -7,6 +7,7 @@ import java.util.concurrent.Semaphore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
@@ -51,16 +52,32 @@ public class FavoriteSignalOutboxWorker {
         }
         int started = 0;
         try {
-            List<FavoriteSignalOutbox> tasks = outboxService.claim(idle);
-            for (FavoriteSignalOutbox task : tasks) {
-                executor.execute(() -> runUntilEmpty(task));
-                started++;
-            }
+            started = submit(outboxService.claim(idle));
         } catch (Exception e) {
             // 가져왔지만 넘기지 못한 할 일은 가져간 시간이 지나면 다시 조회된다.
             log.error("관심 신호 할 일을 가져오지 못했습니다.", e);
         } finally {
             idleThreads.release(idle - started);
+        }
+    }
+
+    /** 할 일을 실행기에 넘기고 넘긴 개수를 반환한다. 실행기가 거절하면 남은 할 일은 가져간 시간이 지난 뒤 다시 조회된다. */
+    private int submit(final List<FavoriteSignalOutbox> tasks) {
+        for (int i = 0; i < tasks.size(); i++) {
+            if (!trySubmit(tasks.get(i))) {
+                log.warn("관심 신호 실행기가 작업을 받지 않아 {}건을 다음 조회로 미룹니다.", tasks.size() - i);
+                return i;
+            }
+        }
+        return tasks.size();
+    }
+
+    private boolean trySubmit(final FavoriteSignalOutbox task) {
+        try {
+            executor.execute(() -> runUntilEmpty(task));
+            return true;
+        } catch (TaskRejectedException e) {
+            return false;
         }
     }
 
