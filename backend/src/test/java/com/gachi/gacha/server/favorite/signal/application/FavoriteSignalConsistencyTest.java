@@ -2,9 +2,7 @@ package com.gachi.gacha.server.favorite.signal.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.gachi.gacha.server.favorite.signal.application.event.FavoriteSignalEventListener;
 import com.gachi.gacha.server.favorite.signal.domain.FavoriteType;
-import com.gachi.gacha.server.favorite.trade.application.event.TradeFavoriteChangedEvent;
 import com.gachi.gacha.server.favorite.trade.domain.TradeFavorite;
 import com.gachi.gacha.server.favorite.trade.domain.TradeFavoriteJpaRepository;
 import com.gachi.gacha.server.member.domain.Member;
@@ -28,7 +26,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -57,20 +54,16 @@ class FavoriteSignalConsistencyTest {
     private FavoriteSignalAdvisoryLock advisoryLock;
 
     @Autowired
-    private FavoriteSignalEventListener eventListener;
-
-    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
     private JdbcTemplate jdbc;
 
-    @ParameterizedTest(name = "동일 키의 역순 이벤트 경합 후 관심 신호는 최종 찜 상태와 일치한다 (최종 찜: {0})")
+    @ParameterizedTest(name = "동일 키의 갱신 작업 두 개가 겹친 후 관심 신호는 최종 찜 상태와 일치한다 (최종 찜: {0})")
     @ValueSource(booleans = {true, false})
     void concurrentRebuildsConvergeOnCommittedFavorite(final boolean finalFavorite) throws Exception {
         TransactionTemplate transactions = new TransactionTemplate(transactionManager);
         Fixture fixture = transactions.execute(status -> createFixture(!finalFavorite));
-        FavoriteSignalEventListener listener = AopTestUtils.getUltimateTargetObject(eventListener);
         ExecutorService workers = Executors.newFixedThreadPool(2);
 
         try {
@@ -79,11 +72,11 @@ class FavoriteSignalConsistencyTest {
 
             List<Future<?>> rebuilds = transactions.execute(status -> {
                 advisoryLock.acquire(fixture.memberId(), FavoriteType.TRADE, fixture.tradeId());
-                Future<?> latest = workers.submit(() -> listener.handleTradeFavoriteChangedEvent(
-                        new TradeFavoriteChangedEvent(fixture.memberId(), fixture.tradeId(), finalFavorite)));
+                Future<?> first = workers.submit(() ->
+                        signals.rebuildForTradeFavorite(fixture.memberId(), fixture.tradeId()));
                 awaitWaiters(1);
-                Future<?> stale = workers.submit(() -> listener.handleTradeFavoriteChangedEvent(
-                        new TradeFavoriteChangedEvent(fixture.memberId(), fixture.tradeId(), !finalFavorite)));
+                Future<?> second = workers.submit(() ->
+                        signals.rebuildForTradeFavorite(fixture.memberId(), fixture.tradeId()));
                 awaitWaiters(2);
 
                 // Commit the source of truth before either rebuild can acquire the advisory lock.
@@ -93,7 +86,7 @@ class FavoriteSignalConsistencyTest {
                 } else {
                     favorites.deleteByMemberIdAndTradeId(fixture.memberId(), fixture.tradeId());
                 }
-                return List.of(latest, stale);
+                return List.of(first, second);
             });
             for (Future<?> rebuild : rebuilds) {
                 rebuild.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);

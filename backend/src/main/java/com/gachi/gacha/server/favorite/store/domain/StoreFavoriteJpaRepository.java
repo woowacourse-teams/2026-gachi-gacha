@@ -16,5 +16,5 @@ public interface StoreFavoriteJpaRepository extends JpaRepository<StoreFavorite,
 
     @Modifying
     @Query("delete from StoreFavorite f where f.member.id = :memberId and f.store.id = :storeId")
-    void deleteByMemberIdAndStoreId(@Param("memberId") final Long memberId, @Param("storeId") final Long storeId);
+    int deleteByMemberIdAndStoreId(@Param("memberId") final Long memberId, @Param("storeId") final Long storeId);
 }

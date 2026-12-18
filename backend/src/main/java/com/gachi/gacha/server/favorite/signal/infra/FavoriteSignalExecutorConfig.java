@@ -11,8 +11,13 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
  * <p>스레드는 2개로 시작한다. 알림 풀(4개)과 합쳐 커넥션을 최대 6개까지 쓰므로 API 와 채팅에 4개가 남는다.
  * 1개로 두면 오래 걸리는 갱신 하나가 나머지를 모두 막는다.
  *
- * <p>버려진 갱신은 다시 시도되지 않아 찜과 신호가 어긋난 채 남는다. 그래서 큐 크기를 제한하지 않는다.
- * 큐가 가득 차지 않으면 스레드는 코어 수를 넘겨 늘어나지 않으므로 코어와 최대 수를 같게 둔다.
+ * <p>FavoriteSignalOutboxWorker 가 빈 스레드 수만큼만 작업을 넘기므로 큐에는 거의 쌓이지 않는다.
+ * 그래서 큐는 스레드 수만큼만 둔다. 작업을 마친 스레드가 풀로 돌아가기 직전에 다음 작업이 들어오는 경우를 받아 준다.
+ * 종료할 때까지 끝나지 않은 작업은 outbox 에 남아 있어 다시 뜬 서버가 처리한다.
+ *
+ * <p>거절 정책은 기본 AbortPolicy 를 그대로 쓴다. 워커는 넘기지 못한 작업의 스레드 자리를 예외로 알아채 되돌린다.
+ * 예외 없이 작업을 버리는 정책(DiscardPolicy, 로그만 남기는 핸들러)을 쓰면 그 자리가 영영 돌아오지 않아 워커가 멈춘다.
+ * 넘기지 못한 할 일은 가져간 시간(1분)이 지나면 다시 조회되므로 사라지지 않는다.
  */
 @Configuration
 public class FavoriteSignalExecutorConfig {
@@ -20,6 +25,7 @@ public class FavoriteSignalExecutorConfig {
     public static final String EXECUTOR_NAME = "favoriteSignalExecutor";
     public static final int POOL_SIZE = 2;
 
+    private static final int QUEUE_CAPACITY = 2;
     private static final int AWAIT_TERMINATION_SECONDS = 10;
 
     @Bean(name = EXECUTOR_NAME)
@@ -27,6 +33,7 @@ public class FavoriteSignalExecutorConfig {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(POOL_SIZE);
         executor.setMaxPoolSize(POOL_SIZE);
+        executor.setQueueCapacity(QUEUE_CAPACITY);
         executor.setThreadNamePrefix("favorite-signal-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(AWAIT_TERMINATION_SECONDS);

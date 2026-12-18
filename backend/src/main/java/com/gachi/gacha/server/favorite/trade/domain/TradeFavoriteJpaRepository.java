@@ -17,7 +17,7 @@ public interface TradeFavoriteJpaRepository extends JpaRepository<TradeFavorite,
 
     @Modifying
     @Query("delete from TradeFavorite f where f.member.id = :memberId and f.trade.id = :tradeId")
-    void deleteByMemberIdAndTradeId(@Param("memberId") final Long memberId, @Param("tradeId") final Long tradeId);
+    int deleteByMemberIdAndTradeId(@Param("memberId") final Long memberId, @Param("tradeId") final Long tradeId);
 
     @Query("select f.trade.id from TradeFavorite f where f.member.id = :memberId and f.trade.id in :tradeIds")
     List<Long> findFavoriteTradeIds(@Param("memberId") final Long memberId, @Param("tradeIds") final List<Long> tradeIds);

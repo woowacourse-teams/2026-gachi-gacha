@@ -72,10 +72,10 @@ class TradeFavoriteMatcherTest {
         MemberSignalScore authorKeyword = member(AUTHOR_ID);
         MemberSignalScore receiverKeyword = score(RECEIVER_ID, "치이카와", 0.2);
         given(favoriteSignalJpaRepository.findMemberScores(
-                eq("CATEGORY"), anyCollection(), any(), anyDouble()))
+                eq("CATEGORY"), anyCollection(), any(), anyDouble(), eq(TRADE_ID)))
                 .willReturn(List.of(authorCategory, receiverCategory));
         given(favoriteSignalJpaRepository.findMemberScores(
-                eq("KEYWORD"), anyCollection(), any(), anyDouble()))
+                eq("KEYWORD"), anyCollection(), any(), anyDouble(), eq(TRADE_ID)))
                 .willReturn(List.of(authorKeyword, receiverKeyword));
 
         List<TradeFavoriteCandidate> candidates = matcher.findCandidates(TRADE_ID);
