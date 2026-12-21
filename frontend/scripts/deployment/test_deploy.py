@@ -434,14 +434,31 @@ class OptionTests(unittest.TestCase):
         args = self.options()
         deploy.validate_options(args)
         args.branch = "main"
-        args.domain = "gachigacha.kro.kr"
-        args.deploy_root = "/srv/gachi-gacha/frontend-prod"
+        args.domain = "gachigacha.kr"
+        args.deploy_root = "/var/www/gachigacha/frontend-prod"
         deploy.validate_options(args)
+
+    def test_prod_rejects_legacy_or_mixed_migration_targets(self):
+        for root, domain in (
+            ("/srv/gachi-gacha/frontend-prod", "gachigacha.kro.kr"),
+            ("/srv/gachi-gacha/frontend-prod", "gachigacha.kr"),
+            ("/var/www/gachigacha/frontend-prod", "gachigacha.kro.kr"),
+            ("/srv/gachi-gacha/frontend-dev", "dev.gachigacha.kro.kr"),
+        ):
+            with self.subTest(root=root, domain=domain):
+                args = self.options()
+                args.branch = "main"
+                args.deploy_root = root
+                args.domain = domain
+                with self.assertRaises(deploy.DeploymentError):
+                    deploy.validate_options(args)
 
     def test_rejects_invalid_or_cross_environment_options(self):
         for key, value in (
             ("branch", "android"), ("deploy_root", "/srv/gachi-gacha/frontend-prod"),
-            ("domain", "gachigacha.kro.kr"), ("commit", "HEAD"),
+            ("deploy_root", "/var/www/gachigacha/frontend-prod"),
+            ("domain", "gachigacha.kro.kr"), ("domain", "gachigacha.kr"),
+            ("commit", "HEAD"),
             ("sha256", "invalid"), ("run_id", "0"), ("run_attempt", "../2"),
             ("repository", "example/frontend?redirect=other"),
         ):

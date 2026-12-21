@@ -34,8 +34,8 @@ TARGETS = {
         "frontend-deploy.yml",
     ),
     "main": (
-        "/srv/gachi-gacha/frontend-prod",
-        "gachigacha.kro.kr",
+        "/var/www/gachigacha/frontend-prod",
+        "gachigacha.kr",
         "frontend-prod-deploy.yml",
     ),
 }
