@@ -12,28 +12,32 @@ TEST_COMMAND = "python3 -B -m unittest discover -s scripts/deployment -p 'test_*
 
 class WorkflowContractTests(unittest.TestCase):
     def workflows(self):
-        for filename, branch, label, environment, domain in (
+        for filename, branch, label, environment, domain, root, artifact_prefix in (
             (
                 "frontend-deploy.yml",
                 "frontend-dev",
                 "frontend-dev",
                 "frontend-development",
                 "dev.gachigacha.kro.kr",
+                "/srv/gachi-gacha/frontend-dev",
+                "frontend-dev",
             ),
             (
                 "frontend-prod-deploy.yml",
                 "main",
-                "frontend-prod",
+                "frontend-prod-kr",
                 "frontend-production",
-                "gachigacha.kro.kr",
+                "gachigacha.kr",
+                "/var/www/gachigacha/frontend-prod",
+                "frontend-prod",
             ),
         ):
             text = (WORKFLOWS / filename).read_text(encoding="utf-8")
             build, deploy = text.split("\n  deploy:\n", 1)
-            yield filename, branch, label, environment, domain, text, build, deploy
+            yield filename, branch, label, environment, domain, root, artifact_prefix, text, build, deploy
 
     def test_only_frontend_pushes_trigger_deploy(self):
-        for filename, branch, _, _, _, text, _, _ in self.workflows():
+        for filename, branch, _, _, _, _, _, text, _, _ in self.workflows():
             with self.subTest(workflow=filename):
                 trigger = text.split("\npermissions:", 1)[0]
                 self.assertIn(f"    branches:\n      - {branch}\n", trigger)
@@ -43,7 +47,7 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertNotIn("pull_request", trigger)
 
     def test_install_and_build_only_run_on_github(self):
-        for filename, _, label, _, _, _, build, deploy in self.workflows():
+        for filename, _, label, _, _, _, _, _, build, deploy in self.workflows():
             with self.subTest(workflow=filename):
                 self.assertIn("    runs-on: ubuntu-latest\n", build)
                 self.assertIn("    timeout-minutes: 20\n", build)
@@ -51,10 +55,11 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertIn("pnpm install --frozen-lockfile", build)
                 self.assertIn("run: pnpm build", build)
                 self.assertIn(TEST_COMMAND, build)
-                self.assertIn("      - self-hosted\n", deploy)
-                self.assertIn("      - Linux\n", deploy)
-                self.assertIn("      - ARM64\n", deploy)
-                self.assertIn(f"      - {label}\n", deploy)
+                labels = deploy.split("    runs-on:\n", 1)[1].split("    timeout-minutes:", 1)[0]
+                self.assertEqual(
+                    re.findall(r"^      - (.+)$", labels, re.MULTILINE),
+                    ["self-hosted", "Linux", "ARM64", label],
+                )
                 self.assertIn("    timeout-minutes: 5\n", deploy)
                 self.assertIn("    needs: build\n", deploy)
                 for forbidden in (
@@ -69,7 +74,7 @@ class WorkflowContractTests(unittest.TestCase):
                     self.assertNotIn(forbidden, deploy)
 
     def test_pnpm_is_pinned_and_not_bootstrapped(self):
-        for filename, _, _, _, _, _, build, _ in self.workflows():
+        for filename, _, _, _, _, _, _, _, build, _ in self.workflows():
             with self.subTest(workflow=filename):
                 self.assertNotIn("pnpm/action-setup", build)
                 self.assertIn("node-version-file: frontend/.nvmrc", build)
@@ -97,7 +102,7 @@ class WorkflowContractTests(unittest.TestCase):
             "EVENT_APPLICATION_CAMPAIGN_ID": "${{ vars.EVENT_APPLICATION_CAMPAIGN_ID }}",
             "MEMBER_REPORT_ENDPOINT": "${{ vars.MEMBER_REPORT_ENDPOINT }}",
         }
-        for filename, branch, _, environment, _, _, build, deploy in self.workflows():
+        for filename, branch, _, environment, _, _, _, _, build, deploy in self.workflows():
             with self.subTest(workflow=filename):
                 expected = dict(shared)
                 if branch == "main":
@@ -120,7 +125,7 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertIn(f"      name: {environment}\n", deploy)
 
     def test_only_static_site_and_helper_are_uploaded(self):
-        for filename, _, label, _, _, _, build, _ in self.workflows():
+        for filename, _, _, _, _, _, artifact_prefix, _, build, _ in self.workflows():
             with self.subTest(workflow=filename):
                 self.assertIn("test -s dist/index.html", build)
                 self.assertIn("find dist -type f -name '*.map' -delete", build)
@@ -128,7 +133,7 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertIn('cp scripts/deployment/deploy.py "$gachi_package/deploy.py"', build)
                 self.assertIn("uses: actions/upload-artifact@v7.0.2", build)
                 self.assertIn(
-                    f"name: {label}-${{{{ github.sha }}}}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}",
+                    f"name: {artifact_prefix}-${{{{ github.sha }}}}-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}",
                     build,
                 )
                 self.assertIn("path: ${{ runner.temp }}/frontend-artifact/", build)
@@ -137,7 +142,7 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertIn("retention-days: 1", build)
 
     def test_download_is_bound_to_current_build_and_verified(self):
-        for filename, _, _, _, _, _, build, deploy in self.workflows():
+        for filename, _, _, _, _, _, _, _, build, deploy in self.workflows():
             with self.subTest(workflow=filename):
                 for output, source in (
                     ("artifact-id", "upload"),
@@ -156,13 +161,13 @@ class WorkflowContractTests(unittest.TestCase):
                 self.assertIn('--sha256 "$ARCHIVE_SHA256"', deploy)
 
     def test_deployment_target_and_permissions_are_explicit(self):
-        for filename, branch, label, _, domain, text, _, deploy in self.workflows():
+        for filename, branch, _, _, domain, root, _, text, _, deploy in self.workflows():
             with self.subTest(workflow=filename):
                 self.assertIn("permissions:\n  contents: read\n", text)
                 self.assertIn("cancel-in-progress: false", text)
                 self.assertIn("GITHUB_TOKEN: ${{ github.token }}", deploy)
-                self.assertIn(f"--deploy-root /srv/gachi-gacha/{label}", deploy)
-                self.assertIn(f"--domain {domain}", deploy)
+                self.assertEqual(re.findall(r"--deploy-root (\S+)", deploy), [root])
+                self.assertEqual(re.findall(r"--domain (\S+)", deploy), [domain])
                 self.assertIn(f'--repository "$GITHUB_REPOSITORY" --branch {branch}', deploy)
                 self.assertIn('--commit "$GITHUB_SHA"', deploy)
                 self.assertNotIn("systemctl", deploy)

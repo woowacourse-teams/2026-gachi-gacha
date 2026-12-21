@@ -129,7 +129,7 @@ jobs:
       - self-hosted
       - Linux
       - ARM64
-      - frontend-prod
+      - frontend-prod-kr
     timeout-minutes: 5
 
     environment:
@@ -157,7 +157,7 @@ jobs:
           printf '%s  deploy.py\n' "$HELPER_SHA256" | sha256sum --check --strict -
           python3 -B deploy.py \
             --archive site.tar.gz --sha256 "$ARCHIVE_SHA256" \
-            --deploy-root /srv/gachi-gacha/frontend-prod \
+            --deploy-root /var/www/gachigacha/frontend-prod \
             --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
-            --domain gachigacha.kro.kr \
+            --domain gachigacha.kr \
             --repository "$GITHUB_REPOSITORY" --branch main
