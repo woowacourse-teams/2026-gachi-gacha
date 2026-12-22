@@ -11,7 +11,7 @@ import { http, HttpResponse } from 'msw';
 import {
   clearAuthTokens,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
+} from '@/shared/auth/authTokenStorage';
 import { server } from '@/test/server';
 
 import { collectLaunchEventParticipation } from './collectLaunchEventParticipation';

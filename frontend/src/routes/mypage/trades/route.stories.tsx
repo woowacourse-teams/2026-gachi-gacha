@@ -4,15 +4,15 @@ import { MemoryRouter } from 'react-router';
 
 import { AuthSessionProvider } from '@/features/auth/AuthSessionContext';
 import {
-  clearAuthTokens,
-  storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
-import {
   AUTH_STORY_REFRESH_TOKEN,
   AUTH_STORY_TOKEN,
   authenticatedMemberHandler,
 } from '@/features/auth/mocks/authHandlers';
 import { MockWorkerBoundary } from '@/mocks/MockWorkerBoundary';
+import {
+  clearAuthTokens,
+  storeAuthTokens,
+} from '@/shared/auth/authTokenStorage';
 
 import { MyTradesRoute } from './route';
 import {

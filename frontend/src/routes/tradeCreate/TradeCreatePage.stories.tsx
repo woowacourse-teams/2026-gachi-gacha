@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-webpack5';
 import { MemoryRouter } from 'react-router';
 
+import { MockWorkerBoundary } from '@/mocks/MockWorkerBoundary';
+import { tradeHandlers } from '@/routes/trade/mocks/tradeHandlers';
 import {
   clearAuthTokens,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
-import { MockWorkerBoundary } from '@/mocks/MockWorkerBoundary';
-import { tradeHandlers } from '@/routes/trade/mocks/tradeHandlers';
+} from '@/shared/auth/authTokenStorage';
 
 import TradeCreatePage from './TradeCreatePage';
 

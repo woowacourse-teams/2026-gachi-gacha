@@ -4,9 +4,9 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 
 import { MockWorkerBoundary } from '@/mocks/MockWorkerBoundary';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
+import { storeAuthTokens } from '@/shared/auth/authTokenStorage';
 
-import { authenticatedFetch } from './api/authenticatedFetch';
-import { storeAuthTokens } from './authTokenStorage';
 import { SessionExpiredDialog } from './SessionExpiredDialog';
 
 const expiredSessionHandlers = [

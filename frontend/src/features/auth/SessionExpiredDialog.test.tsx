@@ -7,7 +7,7 @@ import { SessionExpiredDialog } from './SessionExpiredDialog';
 
 const mockListeners = new Set<() => void>();
 
-jest.mock('./api/authenticatedFetch', () => ({
+jest.mock('@/shared/auth/authenticatedFetch', () => ({
   subscribeToAuthenticationExpired: (listener: () => void) => {
     mockListeners.add(listener);
     return () => mockListeners.delete(listener);

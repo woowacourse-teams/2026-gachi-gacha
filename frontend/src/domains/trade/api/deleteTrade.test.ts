@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import { http, HttpResponse } from 'msw';
 
-import { storeAuthTokens } from '@/features/auth/authTokenStorage';
+import { storeAuthTokens } from '@/shared/auth/authTokenStorage';
 import { server } from '@/test/server';
 
 import { deleteTrade } from './deleteTrade';

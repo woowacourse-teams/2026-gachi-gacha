@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router';
 
 import { useAuthSession } from '@/features/auth/AuthSessionContext';
-import { readAccessToken } from '@/features/auth/authTokenStorage';
-import { readMemberIdFromAccessToken } from '@/features/auth/readMemberIdFromAccessToken';
+import { readAccessToken } from '@/shared/auth/authTokenStorage';
+import { readMemberIdFromAccessToken } from '@/shared/auth/readMemberIdFromAccessToken';
 
 import {
   setErrorMonitoringRoute,

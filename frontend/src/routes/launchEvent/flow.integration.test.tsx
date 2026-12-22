@@ -13,13 +13,13 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter } from 'react-router';
 
 import { AuthSessionProvider } from '@/features/auth/AuthSessionContext';
-import { storeAuthTokens } from '@/features/auth/authTokenStorage';
 import {
   LAUNCH_EVENT_ID,
   LAUNCH_EVENT_SCHEMA_VERSION,
   type LaunchEventConfig,
   type LaunchEventMetadata,
 } from '@/features/launchEvent/launchEventConfig';
+import { storeAuthTokens } from '@/shared/auth/authTokenStorage';
 import { server } from '@/test/server';
 
 import { LaunchEventRoute } from './route';

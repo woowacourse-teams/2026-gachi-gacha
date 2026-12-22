@@ -1,4 +1,4 @@
-import { authenticatedFetch } from '@/features/auth/api/authenticatedFetch';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
 
 /**
  * iOS·Android 앱(WebView)과 주고받는 푸시 브리지.

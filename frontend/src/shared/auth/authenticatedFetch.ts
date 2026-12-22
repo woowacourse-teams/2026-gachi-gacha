@@ -1,10 +1,10 @@
+import { AuthApiError, isUnauthorizedAuthApiError } from './AuthApiError';
 import {
   clearAuthTokens,
   readAccessToken,
   readRefreshToken,
   storeAuthTokens,
-} from '../authTokenStorage';
-import { AuthApiError, isUnauthorizedAuthApiError } from './AuthApiError';
+} from './authTokenStorage';
 import { refreshAuthTokensOnce } from './refreshAuthTokens';
 
 type AuthenticationExpiredListener = () => void;

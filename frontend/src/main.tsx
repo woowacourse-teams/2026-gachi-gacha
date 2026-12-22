@@ -29,7 +29,7 @@ async function enableMocking(): Promise<void> {
   const [{ worker }, { storeAuthTokens }, { MOCK_AUTH_TOKENS }] =
     await Promise.all([
       import('@/mocks/browser'),
-      import('@/features/auth/authTokenStorage'),
+      import('@/shared/auth/authTokenStorage'),
       import('@/mocks/mockAuth'),
     ]);
 

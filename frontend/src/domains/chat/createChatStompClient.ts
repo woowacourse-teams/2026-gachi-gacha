@@ -1,7 +1,7 @@
 import { Client, type IFrame, ReconnectionTimeMode } from '@stomp/stompjs';
 
-import { refreshRejectedAccessToken } from '@/features/auth/api/authenticatedFetch';
-import { readAccessToken } from '@/features/auth/authTokenStorage';
+import { refreshRejectedAccessToken } from '@/shared/auth/authenticatedFetch';
+import { readAccessToken } from '@/shared/auth/authTokenStorage';
 
 const RECONNECT_DELAY = 5_000;
 const MAX_RECONNECT_DELAY = 60_000;

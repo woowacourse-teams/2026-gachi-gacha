@@ -6,7 +6,7 @@ import { Route, Routes } from 'react-router';
 
 import type { ChatMessage, ChatRoomUpdate } from '@/domains/chat/chatType';
 import { compressChatImages } from '@/domains/chat/compressChatImages';
-import { storeAuthTokens } from '@/features/auth/authTokenStorage';
+import { storeAuthTokens } from '@/shared/auth/authTokenStorage';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { server } from '@/test/server';
 

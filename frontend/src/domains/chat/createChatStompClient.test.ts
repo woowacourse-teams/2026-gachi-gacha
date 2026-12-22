@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { http, HttpResponse } from 'msw';
 
-import { subscribeToAuthenticationExpired } from '@/features/auth/api/authenticatedFetch';
+import { subscribeToAuthenticationExpired } from '@/shared/auth/authenticatedFetch';
 import {
   clearAuthTokens,
   readAccessToken,
   readRefreshToken,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
+} from '@/shared/auth/authTokenStorage';
 import { server } from '@/test/server';
 
 import { createChatStompClient } from './createChatStompClient';

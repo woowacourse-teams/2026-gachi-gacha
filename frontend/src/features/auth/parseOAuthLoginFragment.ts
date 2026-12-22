@@ -1,4 +1,4 @@
-import type { AuthTokens } from './authTokensType';
+import type { AuthTokens } from '@/shared/auth/authTokensType';
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_denied: '소셜 로그인이 취소되었거나 실패했습니다.',

@@ -1,6 +1,5 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
-
-import { AuthApiError } from './AuthApiError';
+import { AuthApiError } from '@/shared/auth/AuthApiError';
 
 const LOGOUT_API_PATH = '/api/v1/auth/logout';
 const JSON_CONTENT_TYPE = 'application/json';

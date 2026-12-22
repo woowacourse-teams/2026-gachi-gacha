@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { subscribeToAuthenticationExpired } from '@/shared/auth/authenticatedFetch';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 
-import { subscribeToAuthenticationExpired } from './api/authenticatedFetch';
 import { isMemberOnlyPath } from './memberOnlyPath';
 
 /**

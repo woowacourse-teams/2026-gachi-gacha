@@ -1,4 +1,4 @@
-import { authenticatedFetch } from '@/features/auth/api/authenticatedFetch';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
 
 import type { TradeStatus, TradeSummaryPage } from '../tradeSummaryType';
 import { parseTradeSummaryPageResponse } from './parseTradeSummaryPageResponse';

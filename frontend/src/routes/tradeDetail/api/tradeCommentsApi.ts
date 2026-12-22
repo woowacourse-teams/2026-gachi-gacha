@@ -1,8 +1,8 @@
+import { isApiResponse } from '@/shared/api/isApiResponse';
 import {
   authenticatedFetch,
   optionallyAuthenticatedFetch,
-} from '@/features/auth/api/authenticatedFetch';
-import { isApiResponse } from '@/shared/api/isApiResponse';
+} from '@/shared/auth/authenticatedFetch';
 
 import type { TradeCommentSubmission } from '../model/tradeComment';
 

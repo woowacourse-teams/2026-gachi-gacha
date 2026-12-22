@@ -4,12 +4,12 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 
 import { AuthSessionProvider } from '@/features/auth/AuthSessionContext';
+import { MockWorkerBoundary } from '@/mocks/MockWorkerBoundary';
+import { tradeHandlers } from '@/routes/trade/mocks/tradeHandlers';
 import {
   clearAuthTokens,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
-import { MockWorkerBoundary } from '@/mocks/MockWorkerBoundary';
-import { tradeHandlers } from '@/routes/trade/mocks/tradeHandlers';
+} from '@/shared/auth/authTokenStorage';
 
 import { TradeEditRoute } from './route';
 import { TradeDetailRoute } from '../tradeDetail/route';

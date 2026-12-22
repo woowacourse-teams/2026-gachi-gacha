@@ -1,7 +1,7 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
+import { AuthApiError } from '@/shared/auth/AuthApiError';
 
 import type { AuthMember } from '../authMemberType';
-import { AuthApiError } from './AuthApiError';
 import { parseMemberResponse } from './parseMemberResponse';
 
 const CURRENT_MEMBER_API_PATH = '/api/v1/members/me';

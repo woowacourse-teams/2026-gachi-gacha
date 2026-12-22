@@ -12,15 +12,15 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import {
-  readAccessToken,
-  readRefreshToken,
-  storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
-import {
   AUTH_STORY_REFRESH_TOKEN,
   AUTH_STORY_TOKEN,
   authenticatedMemberHandler,
 } from '@/features/auth/mocks/authHandlers';
+import {
+  readAccessToken,
+  readRefreshToken,
+  storeAuthTokens,
+} from '@/shared/auth/authTokenStorage';
 import {
   assignBrowserLocation,
   replaceBrowserLocation,

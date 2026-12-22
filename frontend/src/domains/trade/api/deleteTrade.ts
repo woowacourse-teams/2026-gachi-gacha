@@ -1,5 +1,5 @@
-import { authenticatedFetch } from '@/features/auth/api/authenticatedFetch';
 import { isApiResponse } from '@/shared/api/isApiResponse';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
 
 import { getTradeRequestErrorMessage } from './getTradeRequestErrorMessage';
 

@@ -1,4 +1,4 @@
-import { optionallyAuthenticatedFetch } from '@/features/auth/api/authenticatedFetch';
+import { optionallyAuthenticatedFetch } from '@/shared/auth/authenticatedFetch';
 
 import type { TradeDetail } from '../tradeDetailType';
 import { parseTradeDetailResponse } from './parseTradeDetailResponse';
