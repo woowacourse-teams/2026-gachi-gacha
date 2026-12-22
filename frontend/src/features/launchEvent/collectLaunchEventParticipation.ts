@@ -1,7 +1,7 @@
-import { authenticatedFetch } from '@/features/auth/api/authenticatedFetch';
-import { readAccessToken } from '@/features/auth/authTokenStorage';
-import { readMemberIdFromAccessToken } from '@/features/auth/readMemberIdFromAccessToken';
 import { isApiResponse } from '@/shared/api/isApiResponse';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
+import { readAccessToken } from '@/shared/auth/authTokenStorage';
+import { readMemberIdFromAccessToken } from '@/shared/auth/readMemberIdFromAccessToken';
 
 const PAGE_SIZE = 100;
 const MAX_TRADE_IDS = 10_000;

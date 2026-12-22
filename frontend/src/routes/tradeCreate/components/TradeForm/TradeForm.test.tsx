@@ -11,7 +11,7 @@ import { http, HttpResponse } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
 
 import { compressTradeImages } from '@/domains/trade/compressTradeImages';
-import { storeAuthTokens } from '@/features/auth/authTokenStorage';
+import { storeAuthTokens } from '@/shared/auth/authTokenStorage';
 import { ToastProvider } from '@/shared/ui/toast';
 import { server } from '@/test/server';
 

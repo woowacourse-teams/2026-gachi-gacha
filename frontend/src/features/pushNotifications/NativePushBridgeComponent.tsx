@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 
 import { useAuthSession } from '@/features/auth/AuthSessionContext';
-import { readAccessToken } from '@/features/auth/authTokenStorage';
 import { markNotificationRead } from '@/features/notifications/api/notificationApi';
+import { readAccessToken } from '@/shared/auth/authTokenStorage';
 
 import {
   isInNativeApp,

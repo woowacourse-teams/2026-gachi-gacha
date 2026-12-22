@@ -1,9 +1,9 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
+import { AuthApiError } from '@/shared/auth/AuthApiError';
+import type { AuthTokens } from '@/shared/auth/authTokensType';
+import { parseAuthTokensResponse } from '@/shared/auth/parseAuthTokensResponse';
 
-import type { AuthTokens } from '../authTokensType';
 import type { OAuthProvider } from '../oauthProviderType';
-import { AuthApiError } from './AuthApiError';
-import { parseAuthTokensResponse } from './parseAuthTokensResponse';
 
 const JSON_CONTENT_TYPE = 'application/json';
 const CALLBACK_PARAMETER_NAMES = [

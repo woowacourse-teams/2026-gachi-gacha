@@ -10,7 +10,7 @@ import {
 import {
   clearAuthTokens,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
+} from '@/shared/auth/authTokenStorage';
 
 import {
   LAUNCH_EVENT_ID,

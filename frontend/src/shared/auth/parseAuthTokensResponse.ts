@@ -1,6 +1,6 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
 
-import type { AuthTokens } from '../authTokensType';
+import type { AuthTokens } from './authTokensType';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;

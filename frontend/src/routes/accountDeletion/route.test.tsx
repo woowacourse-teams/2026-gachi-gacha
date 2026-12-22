@@ -15,7 +15,7 @@ import {
   readAccessToken,
   readRefreshToken,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
+} from '@/shared/auth/authTokenStorage';
 import { assignBrowserLocation } from '@/shared/browser/browserNavigation';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { server } from '@/test/server';

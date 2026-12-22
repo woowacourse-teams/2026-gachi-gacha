@@ -1,8 +1,8 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
+import { AuthApiError } from '@/shared/auth/AuthApiError';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
 
 import type { AuthMember } from '../authMemberType';
-import { AuthApiError } from './AuthApiError';
-import { authenticatedFetch } from './authenticatedFetch';
 import { parseMemberResponse } from './parseMemberResponse';
 
 const CURRENT_MEMBER_API_PATH = '/api/v1/members/me';

@@ -5,11 +5,11 @@ import { http, HttpResponse } from 'msw';
 
 import App from '@/App';
 import { storeAuthReturnPath } from '@/features/auth/authReturnPath';
+import { storeOAuthLoginProvider } from '@/features/auth/oauthLoginProviderStorage';
 import {
   readAccessToken,
   readRefreshToken,
-} from '@/features/auth/authTokenStorage';
-import { storeOAuthLoginProvider } from '@/features/auth/oauthLoginProviderStorage';
+} from '@/shared/auth/authTokenStorage';
 import { replaceBrowserLocation } from '@/shared/browser/browserNavigation';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { server } from '@/test/server';

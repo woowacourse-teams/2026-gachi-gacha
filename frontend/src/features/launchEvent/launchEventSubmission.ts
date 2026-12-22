@@ -1,5 +1,5 @@
-import { readAccessToken } from '@/features/auth/authTokenStorage';
-import { readMemberIdFromAccessToken } from '@/features/auth/readMemberIdFromAccessToken';
+import { readAccessToken } from '@/shared/auth/authTokenStorage';
+import { readMemberIdFromAccessToken } from '@/shared/auth/readMemberIdFromAccessToken';
 
 import {
   isLaunchEventDate,

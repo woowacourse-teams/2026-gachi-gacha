@@ -1,7 +1,6 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
-
-import { AuthApiError } from './AuthApiError';
-import { authenticatedFetch } from './authenticatedFetch';
+import { AuthApiError } from '@/shared/auth/AuthApiError';
+import { authenticatedFetch } from '@/shared/auth/authenticatedFetch';
 
 const ACCOUNT_DELETION_API_PATH = '/api/v1/oauth/withdraw';
 const JSON_CONTENT_TYPE = 'application/json';

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
 import gachiGachaLogo from '@/assets/gachi-gacha-logo-display.png';
-import { AuthApiError } from '@/features/auth/api/AuthApiError';
 import { exchangeOAuthCodeOnce } from '@/features/auth/api/exchangeOAuthCode';
 import {
   consumeAuthReturnPath,
@@ -19,6 +18,7 @@ import {
   parseOAuthLoginFragment,
 } from '@/features/auth/parseOAuthLoginFragment';
 import { captureAnalyticsEvent } from '@/shared/analytics/analyticsClient';
+import { AuthApiError } from '@/shared/auth/AuthApiError';
 import { replaceBrowserLocation } from '@/shared/browser/browserNavigation';
 import { captureCoreFeatureFailure } from '@/shared/errorMonitoring/coreFeatureErrorMonitoring';
 import { PageLoadingFallback } from '@/shared/ui/PageLoadingFallback';

@@ -1,7 +1,7 @@
 import { isApiResponse } from '@/shared/api/isApiResponse';
 
-import type { AuthTokens } from '../authTokensType';
 import { AuthApiError } from './AuthApiError';
+import type { AuthTokens } from './authTokensType';
 import { parseAuthTokensResponse } from './parseAuthTokensResponse';
 
 const REFRESH_API_PATH = '/api/v1/auth/refresh';

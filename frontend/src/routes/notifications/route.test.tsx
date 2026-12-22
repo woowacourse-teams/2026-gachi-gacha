@@ -3,11 +3,11 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { NotificationProvider } from '@/features/notifications/NotificationContext';
 import {
   clearAuthTokens,
   storeAuthTokens,
-} from '@/features/auth/authTokenStorage';
-import { NotificationProvider } from '@/features/notifications/NotificationContext';
+} from '@/shared/auth/authTokenStorage';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { server } from '@/test/server';
 

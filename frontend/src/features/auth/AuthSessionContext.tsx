@@ -10,27 +10,30 @@ import {
 
 import { unregisterNativePushToken } from '@/features/pushNotifications/nativePushBridge';
 import { syncAnalyticsUser } from '@/shared/analytics/analyticsClient';
-
-import { AuthApiError, isUnauthorizedAuthApiError } from './api/AuthApiError';
-import { subscribeToAuthenticationExpired } from './api/authenticatedFetch';
-import { deleteCurrentMember } from './api/deleteCurrentMember';
-import { getAccountDeletionReauthenticationUrl } from './api/getAccountDeletionReauthenticationUrl';
-import { getCurrentMember } from './api/getCurrentMember';
-import { logoutAuthSession } from './api/logoutAuthSession';
-import { refreshAuthTokensOnce } from './api/refreshAuthTokens';
 import {
-  updateCurrentMember,
-  type UpdateCurrentMemberInput,
-} from './api/updateCurrentMember';
-import type { AuthMember } from './authMemberType';
+  AuthApiError,
+  isUnauthorizedAuthApiError,
+} from '@/shared/auth/AuthApiError';
+import { subscribeToAuthenticationExpired } from '@/shared/auth/authenticatedFetch';
 import {
   clearAuthTokens,
   readAccessToken,
   readRefreshToken,
   storeAuthTokens,
-} from './authTokenStorage';
-import type { AuthTokens } from './authTokensType';
-import { readMemberIdFromAccessToken } from './readMemberIdFromAccessToken';
+} from '@/shared/auth/authTokenStorage';
+import type { AuthTokens } from '@/shared/auth/authTokensType';
+import { readMemberIdFromAccessToken } from '@/shared/auth/readMemberIdFromAccessToken';
+import { refreshAuthTokensOnce } from '@/shared/auth/refreshAuthTokens';
+
+import { deleteCurrentMember } from './api/deleteCurrentMember';
+import { getAccountDeletionReauthenticationUrl } from './api/getAccountDeletionReauthenticationUrl';
+import { getCurrentMember } from './api/getCurrentMember';
+import { logoutAuthSession } from './api/logoutAuthSession';
+import {
+  updateCurrentMember,
+  type UpdateCurrentMemberInput,
+} from './api/updateCurrentMember';
+import type { AuthMember } from './authMemberType';
 
 type AuthStatus = 'loading' | 'guest' | 'authenticated' | 'error';
 

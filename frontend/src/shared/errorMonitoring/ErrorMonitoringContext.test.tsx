@@ -3,8 +3,8 @@ import { render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 import * as AuthSession from '@/features/auth/AuthSessionContext';
-import * as AuthTokenStorage from '@/features/auth/authTokenStorage';
-import * as MemberIdReader from '@/features/auth/readMemberIdFromAccessToken';
+import * as AuthTokenStorage from '@/shared/auth/authTokenStorage';
+import * as MemberIdReader from '@/shared/auth/readMemberIdFromAccessToken';
 
 import * as ErrorMonitoringClient from './errorMonitoringClient';
 import { ErrorMonitoringContext } from './ErrorMonitoringContext';

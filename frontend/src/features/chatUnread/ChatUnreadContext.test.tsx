@@ -4,8 +4,8 @@ import { http, HttpResponse } from 'msw';
 import { BrowserRouter } from 'react-router';
 
 import { AuthSessionProvider } from '@/features/auth/AuthSessionContext';
-import { storeAuthTokens } from '@/features/auth/authTokenStorage';
 import { captureAnalyticsEvent } from '@/shared/analytics/analyticsClient';
+import { storeAuthTokens } from '@/shared/auth/authTokenStorage';
 import { AppHeader } from '@/shared/ui/AppHeader';
 import { server } from '@/test/server';
 

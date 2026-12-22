@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/jest-globals';
 import { afterAll, afterEach, beforeAll } from '@jest/globals';
 import { cleanup } from '@testing-library/react';
 
-import { clearAuthTokens } from '@/features/auth/authTokenStorage';
+import { clearAuthTokens } from '@/shared/auth/authTokenStorage';
 
 import { server } from './server';
 
